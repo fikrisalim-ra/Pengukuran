@@ -5,6 +5,8 @@
      Constants & Defaults
      ======================================================================== */
   const STORAGE_KEY = 'pelab_pengukuran_v3';
+  const COLLAPSE_STORAGE_KEY = 'pelab_pengukuran_collapsed_v1';
+  const KPS_TO_BPM = 15; // 1/4 stream standard conversion: BPM = KPS * 15
 
   const DEFAULT_KEYBINDS = {
     4: ['KeyD', 'KeyF', 'KeyJ', 'KeyK'],
@@ -154,10 +156,13 @@
     hudTaps: document.getElementById('hudTaps'),
     hudPrimaryLabel: document.getElementById('hudPrimaryLabel'),
     hudKps: document.getElementById('hudKps'),
+    hudBpmSub: document.getElementById('hudBpmSub'),
     hudLeftLabel: document.getElementById('hudLeftLabel'),
     hudLeftKps: document.getElementById('hudLeftKps'),
+    hudLeftBpmSub: document.getElementById('hudLeftBpmSub'),
     hudRightLabel: document.getElementById('hudRightLabel'),
     hudRightKps: document.getElementById('hudRightKps'),
+    hudRightBpmSub: document.getElementById('hudRightBpmSub'),
     hudUrLabel: document.getElementById('hudUrLabel'),
     hudUr: document.getElementById('hudUr'),
     testProgressFill: document.getElementById('testProgressFill'),
@@ -177,6 +182,8 @@
     rebindHint: document.getElementById('rebindHint'),
 
     liveChartWrap: document.getElementById('liveChartWrap'),
+    liveChartTitle: document.getElementById('liveChartTitle'),
+    liveChartUnitGroup: document.getElementById('liveChartUnitGroup'),
     liveChartLeftVal: document.getElementById('liveChartLeftVal'),
     liveChartRightVal: document.getElementById('liveChartRightVal'),
     liveKpsCanvas: document.getElementById('liveKpsCanvas'),
@@ -379,6 +386,7 @@
       testType: 'time', // 'time' | 'clicks' | 'ln'
       targetTime: 10,
       targetClicks: 100,
+      chartUnit: 'kps', // 'kps' | 'bpm'
       trailSpeed: 360,
       trailHeight: 180,
       lnHeight: 260,
@@ -417,6 +425,7 @@
           : fallback.testType,
         targetTime: clampNumber(parsed.targetTime, 1, 300, fallback.targetTime),
         targetClicks: clampNumber(parsed.targetClicks, 1, 10000, fallback.targetClicks),
+        chartUnit: parsed.chartUnit === 'bpm' ? 'bpm' : 'kps',
         trailSpeed: clampNumber(parsed.trailSpeed, 180, 700, fallback.trailSpeed),
         trailHeight: clampNumber(parsed.trailHeight, MIN_STAGE_HEIGHT, MAX_STAGE_HEIGHT, fallback.trailHeight),
         lnHeight: clampNumber(parsed.lnHeight, MIN_STAGE_HEIGHT, MAX_STAGE_HEIGHT, fallback.lnHeight),
@@ -621,6 +630,7 @@
 
     el.trailSpeedSlider.value = String(config.trailSpeed);
     el.trailSpeedValue.textContent = `${config.trailSpeed} px/s`;
+    syncChartUnitUi();
 
     if (!isLn) {
       const isTime = config.testType === 'time';
@@ -1510,6 +1520,30 @@
     }
   }
 
+  function syncChartUnitUi() {
+    const isBpm = config.chartUnit === 'bpm';
+    el.liveChartTitle.textContent = isBpm
+      ? 'Live BPM (1.0s Window · 1/4 Stream)'
+      : 'Live KPS (1.0s Window)';
+
+    el.liveChartUnitGroup.querySelectorAll('.seg-btn').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.unit === config.chartUnit);
+    });
+
+    const latest = liveChartPoints.length ? liveChartPoints[liveChartPoints.length - 1] : { left: 0, right: 0 };
+    updateLiveChartReadout(latest.left, latest.right);
+  }
+
+  function updateLiveChartReadout(lKps, rKps) {
+    if (config.chartUnit === 'bpm') {
+      el.liveChartLeftVal.textContent = `L ${Math.round(lKps * KPS_TO_BPM)} BPM`;
+      el.liveChartRightVal.textContent = `R ${Math.round(rKps * KPS_TO_BPM)} BPM`;
+    } else {
+      el.liveChartLeftVal.textContent = `L ${lKps.toFixed(1)}`;
+      el.liveChartRightVal.textContent = `R ${rKps.toFixed(1)}`;
+    }
+  }
+
   function updateIdleHud() {
     if (config.testType === 'ln') {
       el.hudProgressLabel.textContent = 'Sisa LN';
@@ -1524,6 +1558,9 @@
       el.hudRightKps.textContent = '—';
       el.hudUrLabel.textContent = 'Release UR';
       el.hudUr.textContent = '—';
+      el.hudBpmSub.classList.add('hidden');
+      el.hudLeftBpmSub.classList.add('hidden');
+      el.hudRightBpmSub.classList.add('hidden');
     } else {
       const isTime = config.testType === 'time';
       const target = getCurrentTarget();
@@ -1540,8 +1577,14 @@
       el.hudRightKps.textContent = '0.00';
       el.hudUrLabel.textContent = 'Live UR';
       el.hudUr.textContent = '—';
-      el.liveChartLeftVal.textContent = 'L 0.0';
-      el.liveChartRightVal.textContent = 'R 0.0';
+
+      el.hudBpmSub.classList.remove('hidden');
+      el.hudLeftBpmSub.classList.remove('hidden');
+      el.hudRightBpmSub.classList.remove('hidden');
+      el.hudBpmSub.textContent = '0 BPM';
+      el.hudLeftBpmSub.textContent = '0 BPM';
+      el.hudRightBpmSub.textContent = '0 BPM';
+      updateLiveChartReadout(0, 0);
     }
 
     el.testProgressFill.style.width = '0%';
@@ -1615,9 +1658,15 @@
     el.hudTaps.textContent = String(total);
 
     if (elapsedSec >= 0.05) {
-      el.hudKps.textContent = (total / elapsedSec).toFixed(2);
-      el.hudLeftKps.textContent = (session.handTimes.left.length / elapsedSec).toFixed(2);
-      el.hudRightKps.textContent = (session.handTimes.right.length / elapsedSec).toFixed(2);
+      const ovKps = total / elapsedSec;
+      const lKps = session.handTimes.left.length / elapsedSec;
+      const rKps = session.handTimes.right.length / elapsedSec;
+      el.hudKps.textContent = ovKps.toFixed(2);
+      el.hudLeftKps.textContent = lKps.toFixed(2);
+      el.hudRightKps.textContent = rKps.toFixed(2);
+      el.hudBpmSub.textContent = `${Math.round(ovKps * KPS_TO_BPM)} BPM`;
+      el.hudLeftBpmSub.textContent = `${Math.round(lKps * KPS_TO_BPM)} BPM`;
+      el.hudRightBpmSub.textContent = `${Math.round(rKps * KPS_TO_BPM)} BPM`;
     }
 
     const liveUr = computeIntervalUnstableRate(session.allTimes);
@@ -1769,6 +1818,12 @@
       el.hudKps.textContent = result.overallKps !== null ? result.overallKps.toFixed(2) : '—';
       el.hudLeftKps.textContent = result.leftKps !== null ? result.leftKps.toFixed(2) : '—';
       el.hudRightKps.textContent = result.rightKps !== null ? result.rightKps.toFixed(2) : '—';
+      el.hudBpmSub.textContent =
+        result.overallKps !== null ? `${Math.round(result.overallKps * KPS_TO_BPM)} BPM` : '—';
+      el.hudLeftBpmSub.textContent =
+        result.leftKps !== null ? `${Math.round(result.leftKps * KPS_TO_BPM)} BPM` : '—';
+      el.hudRightBpmSub.textContent =
+        result.rightKps !== null ? `${Math.round(result.rightKps * KPS_TO_BPM)} BPM` : '—';
       el.hudUr.textContent = result.overallUr !== null ? result.overallUr.toFixed(1) : '—';
     }
 
@@ -1796,8 +1851,7 @@
       liveChartPoints.shift();
     }
 
-    el.liveChartLeftVal.textContent = `L ${lKps.toFixed(1)}`;
-    el.liveChartRightVal.textContent = `R ${rKps.toFixed(1)}`;
+    updateLiveChartReadout(lKps, rKps);
     drawLiveKpsCanvas();
   }
 
@@ -1809,7 +1863,7 @@
     if (!parent) return;
 
     const width = parent.clientWidth || 500;
-    const height = parent.clientHeight || 82;
+    const height = parent.clientHeight || 86;
     const dpr = window.devicePixelRatio || 1;
 
     if (canvas.width !== Math.round(width * dpr) || canvas.height !== Math.round(height * dpr)) {
@@ -1823,20 +1877,26 @@
     ctx.clearRect(0, 0, width, height);
 
     const colors = getThemeColors();
+    const isBpm = config.chartUnit === 'bpm';
+    const scaleMult = isBpm ? KPS_TO_BPM : 1;
+
     const padTop = 10;
     const padBottom = 10;
     const padLeft = 8;
-    const padRight = 38;
+    const padRight = isBpm ? 46 : 38;
     const plotW = Math.max(10, width - padLeft - padRight);
     const plotH = Math.max(10, height - padTop - padBottom);
 
-    let peak = 6;
+    let peak = isBpm ? 90 : 6;
     for (let i = 0; i < liveChartPoints.length; i++) {
       const p = liveChartPoints[i];
-      if (p.left > peak) peak = p.left;
-      if (p.right > peak) peak = p.right;
+      const lv = p.left * scaleMult;
+      const rv = p.right * scaleMult;
+      if (lv > peak) peak = lv;
+      if (rv > peak) peak = rv;
     }
-    const maxVal = Math.ceil((peak * 1.18) / 2) * 2;
+    const stepUnit = isBpm ? 30 : 2;
+    const maxVal = Math.ceil((peak * 1.18) / stepUnit) * stepUnit;
 
     ctx.strokeStyle = colors.grid;
     ctx.lineWidth = 1;
@@ -1872,7 +1932,7 @@
         const pt = liveChartPoints[i];
         if (pt.t < minT) continue;
         const x = mapX(pt.t);
-        const y = mapY(pt[key]);
+        const y = mapY(pt[key] * scaleMult);
         if (!started) {
           ctx.moveTo(x, y);
           started = true;
@@ -2347,9 +2407,9 @@
 
     el.balanceTitle.textContent = 'Hand Balance';
 
-    el.chartTitle.textContent = 'Grafik Stamina & Speed (KPS)';
-    el.chartSubtitle.textContent =
-      'KPS Tangan Kiri vs Tangan Kanan sepanjang tes buat lihat kapan stamina mulai turun';
+    const unitLabel = config.chartUnit === 'bpm' ? 'BPM' : 'KPS';
+    el.chartTitle.textContent = `Grafik Stamina & Speed (${unitLabel})`;
+    el.chartSubtitle.textContent = `${unitLabel} Tangan Kiri vs Tangan Kanan sepanjang tes buat lihat kapan stamina mulai turun`;
     el.chartWindowBadge.textContent = `Window ${res.series.windowSec.toFixed(1)}s`;
 
     el.breakdownTitle.textContent = 'Per-Key Breakdown';
@@ -2694,15 +2754,21 @@
       return;
     }
 
+    const isBpm = config.chartUnit === 'bpm';
+    const unitLabel = isBpm ? 'BPM' : 'KPS';
+    const mult = isBpm ? KPS_TO_BPM : 1;
     const { labels, leftKps, rightKps } = res.series;
+    const leftPlot = isBpm ? leftKps.map((v) => Math.round(v * mult)) : leftKps;
+    const rightPlot = isBpm ? rightKps.map((v) => Math.round(v * mult)) : rightKps;
+
     chartInstance = new window.Chart(ctx, {
       type: 'line',
       data: {
         labels,
         datasets: [
           {
-            label: 'Tangan Kiri (KPS)',
-            data: leftKps,
+            label: `Tangan Kiri (${unitLabel})`,
+            data: leftPlot,
             borderColor: colors.left,
             backgroundColor: hexToRgba(colors.left, 0.12),
             borderWidth: 2.5,
@@ -2712,8 +2778,8 @@
             fill: true,
           },
           {
-            label: 'Tangan Kanan (KPS)',
-            data: rightKps,
+            label: `Tangan Kanan (${unitLabel})`,
+            data: rightPlot,
             borderColor: colors.right,
             backgroundColor: hexToRgba(colors.right, 0.12),
             borderWidth: 2.5,
@@ -2751,7 +2817,8 @@
             padding: 10,
             callbacks: {
               label(context) {
-                return ` ${context.dataset.label}: ${Number(context.parsed.y).toFixed(2)} KPS`;
+                const val = Number(context.parsed.y);
+                return ` ${context.dataset.label}: ${isBpm ? Math.round(val) : val.toFixed(2)} ${unitLabel}`;
               },
             },
           },
@@ -2774,7 +2841,7 @@
             },
             title: {
               display: true,
-              text: 'KPS',
+              text: unitLabel,
               color: colors.tick,
               font: { family: "'Inter', sans-serif", size: 11, weight: '600' },
             },
@@ -3189,6 +3256,25 @@
       el.trailSpeedSlider.blur();
     });
 
+    // Live Chart Unit Toggle (KPS / BPM)
+    el.liveChartUnitGroup.addEventListener('click', (e) => {
+      const btn = e.target.closest('.seg-btn');
+      if (!btn) return;
+      btn.blur();
+      const unit = btn.dataset.unit === 'bpm' ? 'bpm' : 'kps';
+      if (unit === config.chartUnit) return;
+      config.chartUnit = unit;
+      saveConfig();
+      syncChartUnitUi();
+      drawLiveKpsCanvas();
+      if (lastResult && lastResult.kind === 'standard') {
+        const unitLabel = unit === 'bpm' ? 'BPM' : 'KPS';
+        el.chartTitle.textContent = `Grafik Stamina & Speed (${unitLabel})`;
+        el.chartSubtitle.textContent = `${unitLabel} Tangan Kiri vs Tangan Kanan sepanjang tes buat lihat kapan stamina mulai turun`;
+        renderResultChart(lastResult);
+      }
+    });
+
     // LN Pattern & Scroll Speed
     el.lnPatternGroup.addEventListener('click', (e) => {
       const btn = e.target.closest('.seg-btn');
@@ -3302,6 +3388,80 @@
   }
 
   /* ========================================================================
+     Collapsible Statistic Cards (Persistent in localStorage)
+     ======================================================================== */
+  function loadCollapsedMap() {
+    try {
+      const raw = localStorage.getItem(COLLAPSE_STORAGE_KEY);
+      if (!raw) return {};
+      const parsed = JSON.parse(raw);
+      return parsed && typeof parsed === 'object' ? parsed : {};
+    } catch {
+      return {};
+    }
+  }
+
+  function saveCollapsedMap(map) {
+    try {
+      localStorage.setItem(COLLAPSE_STORAGE_KEY, JSON.stringify(map));
+    } catch {
+      // Ignore storage errors
+    }
+  }
+
+  function setupCollapsibleCards() {
+    const collapsedMap = loadCollapsedMap();
+    const cards = document.querySelectorAll('.collapsible-card[data-collapse-id]');
+
+    const applyCardState = (card, isCollapsed) => {
+      card.classList.toggle('is-collapsed', isCollapsed);
+      const head = card.querySelector('.collapsible-head');
+      const chev = card.querySelector('.collapse-chevron');
+      if (head) head.setAttribute('aria-expanded', String(!isCollapsed));
+      if (chev) chev.textContent = isCollapsed ? '▸' : '▾';
+    };
+
+    cards.forEach((card) => {
+      const id = card.dataset.collapseId;
+      const head = card.querySelector('.collapsible-head');
+      if (!id || !head) return;
+
+      applyCardState(card, Boolean(collapsedMap[id]));
+
+      const toggle = () => {
+        const nextCollapsed = !card.classList.contains('is-collapsed');
+        applyCardState(card, nextCollapsed);
+        collapsedMap[id] = nextCollapsed;
+        saveCollapsedMap(collapsedMap);
+
+        // Refresh Chart.js dimensions cleanly when a chart card is expanded
+        if (!nextCollapsed) {
+          setTimeout(() => {
+            if (id === 'live-chart' && chartInstance) {
+              chartInstance.resize();
+            } else if (id === 'replay-chart' && window.PengukuranReplay && window.PengukuranReplay.onChartExpanded) {
+              window.PengukuranReplay.onChartExpanded();
+            }
+          }, 230);
+        }
+      };
+
+      head.addEventListener('click', (e) => {
+        if (e.target.closest('button, input, select, a, .info-tip')) return;
+        toggle();
+      });
+
+      head.addEventListener('keydown', (e) => {
+        if (e.code === 'Enter' || e.code === 'Space') {
+          if (e.target.closest('button, input, select, a')) return;
+          e.preventDefault();
+          toggle();
+        }
+      });
+    });
+  }
+
+  /* ========================================================================
      Init
      ======================================================================== */
   function init() {
@@ -3310,6 +3470,7 @@
         getCenterAssign: () => config.centerAssign,
       });
     }
+    setupCollapsibleCards();
     applyTheme(config.theme);
     applySoundSetting(config.soundEnabled);
     setupStageResizeHandle();

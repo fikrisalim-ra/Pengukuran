@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Pengukuran · PE-LAB — Rhythm Game Hand Benchmark</title>
-  <meta name="description" content="Alat benchmark kecepatan (KPS), konsistensi (UR), Key Overlay Trail, simulasi Long Note (LN Release), dan osu!mania Replay (.osr) Analyzer 100% client-side." />
+  <meta name="description" content="Alat benchmark kecepatan (KPS/BPM), konsistensi (UR), Key Overlay Trail, simulasi Long Note (LN Release), dan osu!mania Replay (.osr/.osz) Analyzer 100% client-side." />
   <link rel="icon" type="image/png" href="./Pengukuran.png" />
   <link rel="apple-touch-icon" href="./Pengukuran.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -26,10 +26,10 @@
         <div class="brand-text">
           <div class="brand-title-row">
             <h1>Pengukuran</h1>
-            <span class="rhythm-pill mono">RHYTHM BENCHMARK · 4K–8K</span>
+            <span class="rhythm-tag mono">RHYTHM BENCHMARK · 4K–8K</span>
           </div>
           <p class="brand-sub">
-            Uji KPS, Unstable Rate, Long Note &amp; Bedah Replay osu!mania
+            Uji KPS/BPM, Unstable Rate, Long Note &amp; Bedah Replay osu!mania
             <span class="brand-sep">·</span>
             <a href="https://fikrisalim-ra.github.io/PE-LAB/" target="_blank" rel="noopener noreferrer" class="brand-by-link">by PE-LAB</a>
           </p>
@@ -136,7 +136,7 @@
         <!-- LN Mode Settings Row -->
         <div id="lnSettingsRow" class="ln-settings-row hidden">
           <div class="control-group">
-            <span class="control-label">Pola LN (Pattern)</span>
+            <span class="control-label">Pola LN</span>
             <div id="lnPatternGroup" class="segmented" role="radiogroup" aria-label="Pilih pola LN">
               <button type="button" class="seg-btn active" data-pattern="single">Single LN</button>
               <button type="button" class="seg-btn" data-pattern="alternating">Alternating</button>
@@ -243,7 +243,7 @@
             </div>
           </div>
 
-          <!-- Live Telemetry Strip -->
+          <!-- Clean Flat Live Telemetry Strip (Includes BPM sub-metric on Time/Clicks) -->
           <div class="live-hud">
             <div class="hud-item">
               <span class="hud-label" id="hudProgressLabel">Sisa Waktu</span>
@@ -256,14 +256,17 @@
             <div class="hud-item">
               <span class="hud-label" id="hudPrimaryLabel">Overall KPS</span>
               <span class="hud-value mono" id="hudKps">0.00</span>
+              <span class="hud-sub mono" id="hudBpmSub">0 BPM</span>
             </div>
             <div class="hud-item hud-left">
               <span class="hud-label" id="hudLeftLabel">Kiri KPS</span>
               <span class="hud-value mono" id="hudLeftKps">0.00</span>
+              <span class="hud-sub mono" id="hudLeftBpmSub">0 BPM</span>
             </div>
             <div class="hud-item hud-right">
               <span class="hud-label" id="hudRightLabel">Kanan KPS</span>
               <span class="hud-value mono" id="hudRightKps">0.00</span>
+              <span class="hud-sub mono" id="hudRightBpmSub">0 BPM</span>
             </div>
             <div class="hud-item">
               <span class="hud-label">
@@ -298,7 +301,7 @@
                 <span id="trailSpeedValue" class="mono">360 px/s</span>
               </label>
 
-              <span id="lnStageBadge" class="meta-badge mono hidden">Single LN · Sedang · 250ms</span>
+              <span id="lnStageBadge" class="meta-text mono hidden">Single LN · Sedang · 250ms</span>
             </div>
 
             <div class="playfield-stage" id="playfieldStage">
@@ -334,18 +337,24 @@
             </div>
           </div>
 
-          <!-- Live Real-Time KPS Mini Chart -->
-          <div id="liveChartWrap" class="live-chart-wrap" aria-label="Grafik KPS real-time">
+          <!-- Live Real-Time KPS / BPM Mini Chart -->
+          <div id="liveChartWrap" class="live-chart-wrap" aria-label="Grafik kecepatan real-time">
             <div class="live-chart-head">
-              <span class="live-chart-title">Live KPS (1.0s Window)</span>
-              <div class="live-chart-values mono">
-                <span class="lcv-left" id="liveChartLeftVal">L 0.0</span>
-                <span class="lcv-sep">/</span>
-                <span class="lcv-right" id="liveChartRightVal">R 0.0</span>
+              <span id="liveChartTitle" class="live-chart-title">Live KPS (1.0s Window)</span>
+              <div class="live-chart-right-controls">
+                <div class="live-chart-values mono">
+                  <span class="lcv-left" id="liveChartLeftVal">L 0.0</span>
+                  <span class="lcv-sep">/</span>
+                  <span class="lcv-right" id="liveChartRightVal">R 0.0</span>
+                </div>
+                <div id="liveChartUnitGroup" class="segmented segmented-xs" role="radiogroup" aria-label="Pilih satuan grafik live">
+                  <button type="button" class="seg-btn active" data-unit="kps">KPS</button>
+                  <button type="button" class="seg-btn" data-unit="bpm">BPM</button>
+                </div>
               </div>
             </div>
             <div class="live-chart-canvas-box">
-              <canvas id="liveKpsCanvas" aria-label="Grafik garis KPS Kiri dan Kanan secara real-time"></canvas>
+              <canvas id="liveKpsCanvas" aria-label="Grafik garis kecepatan Tangan Kiri dan Kanan secara real-time"></canvas>
             </div>
           </div>
 
@@ -363,111 +372,133 @@
           </div>
 
           <div id="resultsContent" class="results-content hidden">
-            <div class="panel comparison-panel">
-              <div class="section-head">
-                <div>
+            <!-- Collapsible: Komparasi Kiri vs Kanan -->
+            <div class="panel comparison-panel collapsible-card" data-collapse-id="live-compare">
+              <div class="collapsible-head" role="button" tabindex="0" aria-expanded="true">
+                <div class="collapsible-head-main">
                   <h2 id="compareHeading">Komparasi Tangan Kiri vs Kanan</h2>
                   <p id="compareSubheading" class="section-sub">Perbandingan kecepatan dan konsistensi antar tangan</p>
                 </div>
-                <div class="badge-row">
-                  <span id="resultMetaBadge" class="meta-badge mono">4K · 10s</span>
-                  <span id="centerSummaryBadge" class="meta-badge meta-center hidden"></span>
+                <div class="collapsible-head-right">
+                  <span id="resultMetaBadge" class="meta-text mono">4K · 10s</span>
+                  <span id="centerSummaryBadge" class="meta-text meta-center hidden"></span>
+                  <span class="collapse-chevron" aria-hidden="true">▾</span>
                 </div>
               </div>
 
-              <div class="compare-grid">
-                <div class="hand-card hand-left">
-                  <div class="hand-card-head">
-                    <span class="hand-tag">Tangan Kiri (L)</span>
-                    <span class="hand-taps mono" id="resLeftTaps">0 taps</span>
-                  </div>
-                  <div class="hand-metrics" id="leftMetricsGrid">
-                    <div class="hand-metric">
-                      <span class="metric-label" id="resLeftLabel1">KPS Kiri</span>
-                      <span class="metric-val mono" id="resLeftVal1">0.00</span>
+              <div class="collapsible-body">
+                <div class="collapsible-inner">
+                  <div class="compare-grid">
+                    <div class="hand-card hand-left">
+                      <div class="hand-card-head">
+                        <span class="hand-tag">Tangan Kiri (L)</span>
+                        <span class="hand-taps mono" id="resLeftTaps">0 taps</span>
+                      </div>
+                      <div class="hand-metrics" id="leftMetricsGrid">
+                        <div class="hand-metric">
+                          <span class="metric-label" id="resLeftLabel1">KPS Kiri</span>
+                          <span class="metric-val mono" id="resLeftVal1">0.00</span>
+                        </div>
+                        <div class="hand-metric">
+                          <span class="metric-label">
+                            <span id="resLeftLabel2">UR Kiri</span>
+                            <span class="info-tip" tabindex="0" data-tip="Unstable Rate: 10 × standar deviasi timing (ms). Angka lebih rendah berarti lebih konsisten.">ⓘ</span>
+                          </span>
+                          <span class="metric-val mono" id="resLeftVal2">—</span>
+                        </div>
+                        <div class="hand-metric hidden" id="resLeftMetric3">
+                          <span class="metric-label">Release Acc</span>
+                          <span class="metric-val mono" id="resLeftVal3">—</span>
+                        </div>
+                      </div>
                     </div>
-                    <div class="hand-metric">
-                      <span class="metric-label">
-                        <span id="resLeftLabel2">UR Kiri</span>
-                        <span class="info-tip" tabindex="0" data-tip="Unstable Rate: 10 × standar deviasi timing (ms). Angka lebih rendah berarti lebih konsisten.">ⓘ</span>
-                      </span>
-                      <span class="metric-val mono" id="resLeftVal2">—</span>
-                    </div>
-                    <div class="hand-metric hidden" id="resLeftMetric3">
-                      <span class="metric-label">Release Acc</span>
-                      <span class="metric-val mono" id="resLeftVal3">—</span>
-                    </div>
-                  </div>
-                </div>
 
-                <div class="hand-card hand-right">
-                  <div class="hand-card-head">
-                    <span class="hand-tag">Tangan Kanan (R)</span>
-                    <span class="hand-taps mono" id="resRightTaps">0 taps</span>
+                    <div class="hand-card hand-right">
+                      <div class="hand-card-head">
+                        <span class="hand-tag">Tangan Kanan (R)</span>
+                        <span class="hand-taps mono" id="resRightTaps">0 taps</span>
+                      </div>
+                      <div class="hand-metrics" id="rightMetricsGrid">
+                        <div class="hand-metric">
+                          <span class="metric-label" id="resRightLabel1">KPS Kanan</span>
+                          <span class="metric-val mono" id="resRightVal1">0.00</span>
+                        </div>
+                        <div class="hand-metric">
+                          <span class="metric-label">
+                            <span id="resRightLabel2">UR Kanan</span>
+                            <span class="info-tip" tabindex="0" data-tip="Unstable Rate: 10 × standar deviasi timing (ms). Angka lebih rendah berarti lebih konsisten.">ⓘ</span>
+                          </span>
+                          <span class="metric-val mono" id="resRightVal2">—</span>
+                        </div>
+                        <div class="hand-metric hidden" id="resRightMetric3">
+                          <span class="metric-label">Release Acc</span>
+                          <span class="metric-val mono" id="resRightVal3">—</span>
+                        </div>
+                      </div>
+                    </div>
                   </div>
-                  <div class="hand-metrics" id="rightMetricsGrid">
-                    <div class="hand-metric">
-                      <span class="metric-label" id="resRightLabel1">KPS Kanan</span>
-                      <span class="metric-val mono" id="resRightVal1">0.00</span>
+
+                  <div class="balance-block">
+                    <div class="balance-labels">
+                      <span class="balance-left mono" id="resBalanceLeft">50.0% L</span>
+                      <span class="balance-title" id="balanceTitle">Hand Balance</span>
+                      <span class="balance-right mono" id="resBalanceRight">50.0% R</span>
                     </div>
-                    <div class="hand-metric">
-                      <span class="metric-label">
-                        <span id="resRightLabel2">UR Kanan</span>
-                        <span class="info-tip" tabindex="0" data-tip="Unstable Rate: 10 × standar deviasi timing (ms). Angka lebih rendah berarti lebih konsisten.">ⓘ</span>
-                      </span>
-                      <span class="metric-val mono" id="resRightVal2">—</span>
-                    </div>
-                    <div class="hand-metric hidden" id="resRightMetric3">
-                      <span class="metric-label">Release Acc</span>
-                      <span class="metric-val mono" id="resRightVal3">—</span>
+                    <div class="balance-bar-track" role="img" aria-label="Rasio balance tangan kiri dan kanan">
+                      <div id="balanceFillLeft" class="balance-fill-left" style="width: 50%"></div>
+                      <div class="balance-midline" aria-hidden="true"></div>
                     </div>
                   </div>
-                </div>
-              </div>
 
-              <div class="balance-block">
-                <div class="balance-labels">
-                  <span class="balance-left mono" id="resBalanceLeft">50.0% L</span>
-                  <span class="balance-title" id="balanceTitle">Hand Balance</span>
-                  <span class="balance-right mono" id="resBalanceRight">50.0% R</span>
-                </div>
-                <div class="balance-bar-track" role="img" aria-label="Rasio balance tangan kiri dan kanan">
-                  <div id="balanceFillLeft" class="balance-fill-left" style="width: 50%"></div>
-                  <div class="balance-midline" aria-hidden="true"></div>
-                </div>
-              </div>
-
-              <div id="verdictBox" class="verdict-box" data-tone="neutral">
-                <div class="verdict-badge" id="verdictBadge">Analisis</div>
-                <div class="verdict-body">
-                  <p class="verdict-title" id="verdictTitle">—</p>
-                  <p class="verdict-desc" id="verdictDesc">—</p>
+                  <div id="verdictBox" class="verdict-box" data-tone="neutral">
+                    <div class="verdict-badge" id="verdictBadge">Analisis</div>
+                    <div class="verdict-body">
+                      <p class="verdict-title" id="verdictTitle">—</p>
+                      <p class="verdict-desc" id="verdictDesc">—</p>
+                    </div>
+                  </div>
                 </div>
               </div>
             </div>
 
-            <div class="panel chart-panel">
-              <div class="section-head">
-                <div>
+            <!-- Collapsible: Grafik Stamina & Speed -->
+            <div class="panel chart-panel collapsible-card" data-collapse-id="live-chart">
+              <div class="collapsible-head" role="button" tabindex="0" aria-expanded="true">
+                <div class="collapsible-head-main">
                   <h2 id="chartTitle">Grafik Stamina &amp; Speed (KPS)</h2>
                   <p id="chartSubtitle" class="section-sub">KPS Tangan Kiri vs Tangan Kanan sepanjang tes buat lihat kapan stamina mulai turun</p>
                 </div>
-                <span class="meta-badge mono" id="chartWindowBadge">Window 1.0s</span>
+                <div class="collapsible-head-right">
+                  <span class="meta-text mono" id="chartWindowBadge">Window 1.0s</span>
+                  <span class="collapse-chevron" aria-hidden="true">▾</span>
+                </div>
               </div>
-              <div class="chart-container">
-                <canvas id="staminaChart" aria-label="Grafik perbandingan Tangan Kiri vs Tangan Kanan"></canvas>
+              <div class="collapsible-body">
+                <div class="collapsible-inner">
+                  <div class="chart-container">
+                    <canvas id="staminaChart" aria-label="Grafik perbandingan Tangan Kiri vs Tangan Kanan"></canvas>
+                  </div>
+                </div>
               </div>
             </div>
 
-            <div class="panel breakdown-panel">
-              <div class="section-head">
-                <div>
+            <!-- Collapsible: Per-Key Breakdown -->
+            <div class="panel breakdown-panel collapsible-card" data-collapse-id="live-perkey">
+              <div class="collapsible-head" role="button" tabindex="0" aria-expanded="true">
+                <div class="collapsible-head-main">
                   <h2 id="breakdownTitle">Per-Key Breakdown</h2>
                   <p id="breakdownSubtitle" class="section-sub">Jumlah tap &amp; rata-rata hold time (ms) tiap jari buat deteksi jari lemah atau potensi fingerlock</p>
                 </div>
+                <div class="collapsible-head-right">
+                  <span class="collapse-chevron" aria-hidden="true">▾</span>
+                </div>
               </div>
-              <div id="perKeyGrid" class="per-key-grid">
-                <!-- Populated dynamically -->
+              <div class="collapsible-body">
+                <div class="collapsible-inner">
+                  <div id="perKeyGrid" class="per-key-grid">
+                    <!-- Populated dynamically -->
+                  </div>
+                </div>
               </div>
             </div>
           </div>
@@ -489,7 +520,6 @@
           </div>
 
           <div class="dropzone-grid">
-            <!-- .osr Dropzone (Required) -->
             <div id="osrDropzone" class="dropzone" tabindex="0" role="button" aria-label="Upload file replay .osr">
               <input id="osrFileInput" type="file" accept=".osr" class="hidden" />
               <div class="dropzone-badge required">WAJIB</div>
@@ -497,7 +527,6 @@
               <p id="osrFileStatus" class="dropzone-sub">Drag &amp; drop atau klik untuk pilih file .osr (osu!mania)</p>
             </div>
 
-            <!-- .osu / .osz Dropzone (Optional) -->
             <div id="osuDropzone" class="dropzone" tabindex="0" role="button" aria-label="Upload file beatmap .osu atau .osz opsional">
               <input id="osuFileInput" type="file" accept=".osu,.osz" class="hidden" />
               <div class="dropzone-badge optional">OPSIONAL</div>
@@ -513,29 +542,35 @@
         <div id="replayWorkspace" class="replay-workspace hidden">
           <!-- Replay Hero Banner & Viewer -->
           <section class="panel replay-viewer-panel">
-            <!-- Beatmap Hero Banner (Ala Mania Tracker) -->
+            <!-- Spacious Beatmap Hero Banner (Dot-separated clean metadata) -->
             <div id="replayHeroBanner" class="beatmap-hero" data-has-bg="false">
               <div id="replayHeroBg" class="hero-bg-layer" aria-hidden="true"></div>
               <div class="hero-bg-scrim" aria-hidden="true"></div>
 
               <div class="hero-content">
                 <div class="hero-left">
-                  <!-- Top Badges Row -->
-                  <div class="hero-badges mono">
-                    <span id="replayKeysBadge" class="hero-chip chip-keys">4K</span>
-                    <span id="replayModsBadge" class="hero-chip chip-mods">NoMod</span>
-                    <span id="bmInfoOd" class="hero-chip hidden">OD 8</span>
-                    <span id="bmInfoHp" class="hero-chip hidden">HP 8</span>
-                    <span id="bmInfoBpm" class="hero-chip chip-bpm hidden">180 BPM</span>
-                    <span id="bmInfoDuration" class="hero-chip hidden">0:00</span>
-                    <span id="replayOsuBadge" class="hero-chip chip-source hidden">.osu</span>
+                  <div class="hero-top-tags mono">
+                    <span id="replayKeysBadge" class="hero-tag tag-keys">4K</span>
+                    <span id="replayModsBadge" class="hero-tag tag-mods">NoMod</span>
+                    <span id="replayOsuBadge" class="hero-tag tag-source hidden">.osu</span>
                   </div>
 
-                  <!-- Main Song Title, Artist, Creator & Difficulty -->
                   <h2 id="replayTitleHeading" class="hero-title">Player Replay</h2>
-                  <p id="heroSubLine" class="hero-sub">
+
+                  <p class="hero-sub">
                     <span id="heroArtistCreator">osu!mania Replay</span>
-                    <span id="heroDiffPill" class="hero-diff-pill hidden">[Difficulty]</span>
+                    <span id="heroDiffPill" class="hero-diff-accent hidden">[Difficulty]</span>
+                  </p>
+
+                  <!-- Single Clean Dot-Separated Metadata Line -->
+                  <p id="heroMetaLine" class="hero-meta-line mono hidden">
+                    <span id="bmInfoOd">OD 8</span>
+                    <span class="meta-dot">·</span>
+                    <span id="bmInfoHp">HP 8</span>
+                    <span class="meta-dot">·</span>
+                    <span id="bmInfoBpm">180 BPM</span>
+                    <span class="meta-dot">·</span>
+                    <span id="bmInfoDuration">0:00</span>
                   </p>
                 </div>
 
@@ -543,7 +578,7 @@
                 <div id="replayDiffRow" class="hero-diff-box hidden">
                   <div class="hero-diff-head">
                     <span class="hero-diff-label">Difficulty (.osz)</span>
-                    <span id="replayDiffMatchBadge" class="hero-chip chip-match mono hidden">MD5 Match</span>
+                    <span id="replayDiffMatchBadge" class="hero-tag tag-match mono hidden">MD5 Match</span>
                   </div>
                   <select id="replayDiffSelect" class="replay-diff-select hero-select" aria-label="Pilih difficulty beatmap dari file .osz"></select>
                 </div>
@@ -769,405 +804,438 @@
             </div>
           </section>
 
-          <!-- Replay Score & Judgment Summary Card (Ala Mania Tracker) -->
-          <section class="panel replay-score-panel" aria-label="Ringkasan skor, judgment, dan kepadatan map">
-            <div class="score-player-strip">
-              <div class="score-player-id">
-                <span class="control-label">Replay oleh</span>
-                <strong id="repPlayerName" class="score-player-name">Player</strong>
+          <!-- Collapsible 1: Ringkasan Skor & Judgment -->
+          <section class="panel replay-score-panel collapsible-card" data-collapse-id="replay-score" aria-label="Ringkasan skor dan judgment">
+            <div class="collapsible-head" role="button" tabindex="0" aria-expanded="true">
+              <div class="collapsible-head-main">
+                <h2>Ringkasan Skor &amp; Judgment</h2>
+                <p class="section-sub">
+                  <strong id="repPlayerName" class="inline-player-name">Player</strong>
+                  <span class="meta-dot">·</span>
+                  <span id="repReplayDate" class="mono">—</span>
+                </p>
               </div>
-              <span id="repReplayDate" class="score-replay-date mono">—</span>
-            </div>
-
-            <div class="score-card-top">
-              <div class="score-hero-metrics">
-                <div id="repGradeBadge" class="grade-badge grade-badge-lg mono" data-grade="S">S</div>
-                <div class="score-acc-block">
-                  <span class="control-label">Akurasi</span>
-                  <span id="repStatAccuracy" class="score-acc-val mono">0.00%</span>
-                </div>
-                <div class="score-ma-block">
-                  <span class="control-label">
-                    MA Ratio
-                    <span class="info-tip" tabindex="0" data-tip="Perbandingan MAX (300g) terhadap 300 pada replay asli.">ⓘ</span>
-                  </span>
-                  <span id="repStatMaRatio" class="score-ma-val mono">—</span>
-                </div>
-              </div>
-
-              <div class="score-primary-grid">
-                <div class="score-kv">
-                  <span class="hud-label">Total Score</span>
-                  <strong id="repStatScore" class="mono">0</strong>
-                </div>
-                <div class="score-kv">
-                  <span class="hud-label">Max Combo</span>
-                  <strong id="repStatCombo" class="mono">0x</strong>
-                </div>
-                <div class="score-kv">
-                  <span class="hud-label">Mods</span>
-                  <strong id="repStatMods" class="mono">NoMod</strong>
-                </div>
-                <div class="score-kv">
-                  <span class="hud-label">Total Notes</span>
-                  <strong id="repStatTotalNotes" class="mono">0</strong>
-                </div>
+              <div class="collapsible-head-right">
+                <span class="collapse-chevron" aria-hidden="true">▾</span>
               </div>
             </div>
 
-            <!-- Colored Judgment Breakdown -->
-            <div class="judgment-grid">
-              <div class="judge-item judge-max">
-                <span class="judge-name">MAX (300g)</span>
-                <strong id="repJudgeMax" class="mono">0</strong>
-              </div>
-              <div class="judge-item judge-300">
-                <span class="judge-name">300</span>
-                <strong id="repJudge300" class="mono">0</strong>
-              </div>
-              <div class="judge-item judge-200">
-                <span class="judge-name">200</span>
-                <strong id="repJudge200" class="mono">0</strong>
-              </div>
-              <div class="judge-item judge-100">
-                <span class="judge-name">100</span>
-                <strong id="repJudge100" class="mono">0</strong>
-              </div>
-              <div class="judge-item judge-50">
-                <span class="judge-name">50</span>
-                <strong id="repJudge50" class="mono">0</strong>
-              </div>
-              <div class="judge-item judge-miss">
-                <span class="judge-name">Miss</span>
-                <strong id="repJudgeMiss" class="mono">0</strong>
-              </div>
-            </div>
-
-            <!-- Stacked Judgment Proportion Bar -->
-            <div id="repJudgeBar" class="judge-stacked-bar" role="img" aria-label="Proporsi judgment MAX hingga Miss">
-              <div id="repBarMax" class="jbar-seg jbar-max" style="width: 0%"></div>
-              <div id="repBar300" class="jbar-seg jbar-300" style="width: 0%"></div>
-              <div id="repBar200" class="jbar-seg jbar-200" style="width: 0%"></div>
-              <div id="repBar100" class="jbar-seg jbar-100" style="width: 0%"></div>
-              <div id="repBar50" class="jbar-seg jbar-50" style="width: 0%"></div>
-              <div id="repBarMiss" class="jbar-seg jbar-miss" style="width: 0%"></div>
-            </div>
-
-            <!-- Map Pattern & Density Breakdown (100% Client-Side from .osu) -->
-            <div id="patternDensityPanel" class="pattern-density-panel hidden" aria-label="Analisis pola dan kepadatan note beatmap">
-              <div class="pattern-head">
-                <span class="control-label">Map Pattern &amp; Density</span>
-                <div class="nps-pills mono">
-                  <span class="nps-pill">Avg <strong id="patAvgNps">0.0</strong> NPS</span>
-                  <span class="nps-pill nps-pill-peak">Peak <strong id="patPeakNps">0.0</strong> NPS</span>
-                </div>
-              </div>
-
-              <div class="pattern-bars-grid">
-                <div class="pattern-row">
-                  <div class="pattern-row-top">
-                    <span class="pattern-name">Rice / Single</span>
-                    <span id="patSinglePct" class="pattern-val mono">0.0%</span>
+            <div class="collapsible-body">
+              <div class="collapsible-inner">
+                <div class="score-card-top">
+                  <div class="score-hero-metrics">
+                    <div id="repGradeBadge" class="grade-badge grade-badge-lg mono" data-grade="S">S</div>
+                    <div class="score-acc-block">
+                      <span class="control-label">Akurasi</span>
+                      <span id="repStatAccuracy" class="score-acc-val mono">0.00%</span>
+                    </div>
+                    <div class="score-ma-block">
+                      <span class="control-label">
+                        MA Ratio
+                        <span class="info-tip" tabindex="0" data-tip="Perbandingan MAX (300g) terhadap 300 pada replay asli.">ⓘ</span>
+                      </span>
+                      <span id="repStatMaRatio" class="score-ma-val mono">—</span>
+                    </div>
                   </div>
-                  <div class="pattern-track"><div id="patSingleBar" class="pattern-fill fill-single" style="width: 0%"></div></div>
+
+                  <div class="score-primary-grid">
+                    <div class="score-kv">
+                      <span class="hud-label">Total Score</span>
+                      <strong id="repStatScore" class="mono">0</strong>
+                    </div>
+                    <div class="score-kv">
+                      <span class="hud-label">Max Combo</span>
+                      <strong id="repStatCombo" class="mono">0x</strong>
+                    </div>
+                    <div class="score-kv">
+                      <span class="hud-label">Mods</span>
+                      <strong id="repStatMods" class="mono">NoMod</strong>
+                    </div>
+                    <div class="score-kv">
+                      <span class="hud-label">Total Notes</span>
+                      <strong id="repStatTotalNotes" class="mono">0</strong>
+                    </div>
+                  </div>
                 </div>
 
-                <div class="pattern-row">
-                  <div class="pattern-row-top">
-                    <span class="pattern-name">Jumps (2K)</span>
-                    <span id="patJumpPct" class="pattern-val mono">0.0%</span>
+                <!-- Clean Flat Judgment Breakdown (No Box-per-Number Clutter) -->
+                <div class="judgment-grid">
+                  <div class="judge-item judge-max">
+                    <span class="judge-name">MAX (300g)</span>
+                    <strong id="repJudgeMax" class="mono">0</strong>
                   </div>
-                  <div class="pattern-track"><div id="patJumpBar" class="pattern-fill fill-jump" style="width: 0%"></div></div>
+                  <div class="judge-item judge-300">
+                    <span class="judge-name">300</span>
+                    <strong id="repJudge300" class="mono">0</strong>
+                  </div>
+                  <div class="judge-item judge-200">
+                    <span class="judge-name">200</span>
+                    <strong id="repJudge200" class="mono">0</strong>
+                  </div>
+                  <div class="judge-item judge-100">
+                    <span class="judge-name">100</span>
+                    <strong id="repJudge100" class="mono">0</strong>
+                  </div>
+                  <div class="judge-item judge-50">
+                    <span class="judge-name">50</span>
+                    <strong id="repJudge50" class="mono">0</strong>
+                  </div>
+                  <div class="judge-item judge-miss">
+                    <span class="judge-name">Miss</span>
+                    <strong id="repJudgeMiss" class="mono">0</strong>
+                  </div>
                 </div>
 
-                <div class="pattern-row">
-                  <div class="pattern-row-top">
-                    <span class="pattern-name">Hands / Quads (3K+)</span>
-                    <span id="patHandPct" class="pattern-val mono">0.0%</span>
-                  </div>
-                  <div class="pattern-track"><div id="patHandBar" class="pattern-fill fill-hand" style="width: 0%"></div></div>
-                </div>
-
-                <div class="pattern-row">
-                  <div class="pattern-row-top">
-                    <span class="pattern-name">Long Note (LN)</span>
-                    <span id="patLnPct" class="pattern-val mono">0.0%</span>
-                  </div>
-                  <div class="pattern-track"><div id="patLnBar" class="pattern-fill fill-ln" style="width: 0%"></div></div>
-                </div>
-
-                <div class="pattern-row">
-                  <div class="pattern-row-top">
-                    <span class="pattern-name">Jack Density (&lt;180ms)</span>
-                    <span id="patJackPct" class="pattern-val mono">0.0%</span>
-                  </div>
-                  <div class="pattern-track"><div id="patJackBar" class="pattern-fill fill-jack" style="width: 0%"></div></div>
+                <!-- Stacked Judgment Proportion Bar -->
+                <div id="repJudgeBar" class="judge-stacked-bar" role="img" aria-label="Proporsi judgment MAX hingga Miss">
+                  <div id="repBarMax" class="jbar-seg jbar-max" style="width: 0%"></div>
+                  <div id="repBar300" class="jbar-seg jbar-300" style="width: 0%"></div>
+                  <div id="repBar200" class="jbar-seg jbar-200" style="width: 0%"></div>
+                  <div id="repBar100" class="jbar-seg jbar-100" style="width: 0%"></div>
+                  <div id="repBar50" class="jbar-seg jbar-50" style="width: 0%"></div>
+                  <div id="repBarMiss" class="jbar-seg jbar-miss" style="width: 0%"></div>
                 </div>
               </div>
             </div>
+          </section>
 
-            <!-- Judgement / OD Simulator (Re-Judge ala Interlude / Etterna — Active when .osu & .osr loaded) -->
-            <div id="odSimulatorPanel" class="od-sim-panel hidden" aria-label="Judgement dan OD Simulator">
-              <div class="od-sim-head">
-                <div>
-                  <h3 class="od-sim-title">
-                    Judgement / OD Simulator
-                    <span class="info-tip" tabindex="0" data-tip="Hasil re-judge bersifat estimasi (±0.1%–0.3%) karena file .osr hanya menyimpan timestamp input per frame, bukan polling rate mentah saat bermain.">ⓘ</span>
-                  </h3>
-                  <p id="odSimWindowDesc" class="od-sim-sub mono">OD 8.0 · MAX ±16ms · 300 ±40.5ms · LN ScoreV1 Combined</p>
+          <!-- Collapsible 2: Map Pattern & Density (Shown when .osu/.osz loaded) -->
+          <section id="patternDensityPanel" class="panel collapsible-card hidden" data-collapse-id="replay-pattern" aria-label="Analisis pola dan kepadatan beatmap">
+            <div class="collapsible-head" role="button" tabindex="0" aria-expanded="true">
+              <div class="collapsible-head-main">
+                <h2>Map Pattern &amp; Density</h2>
+                <p class="section-sub">Distribusi pola note dan kepadatan beatmap (dihitung lokal dari .osu)</p>
+              </div>
+              <div class="collapsible-head-right">
+                <span class="meta-text mono">Avg <strong id="patAvgNps">0.0</strong> · Peak <strong id="patPeakNps">0.0</strong> NPS</span>
+                <span class="collapse-chevron" aria-hidden="true">▾</span>
+              </div>
+            </div>
+
+            <div class="collapsible-body">
+              <div class="collapsible-inner">
+                <div class="pattern-list">
+                  <div class="pattern-row">
+                    <div class="pattern-row-top">
+                      <span class="pattern-name">Rice / Single</span>
+                      <span id="patSinglePct" class="pattern-val mono">0.0%</span>
+                    </div>
+                    <div class="pattern-track"><div id="patSingleBar" class="pattern-fill fill-single" style="width: 0%"></div></div>
+                  </div>
+
+                  <div class="pattern-row">
+                    <div class="pattern-row-top">
+                      <span class="pattern-name">Jumps (2K)</span>
+                      <span id="patJumpPct" class="pattern-val mono">0.0%</span>
+                    </div>
+                    <div class="pattern-track"><div id="patJumpBar" class="pattern-fill fill-jump" style="width: 0%"></div></div>
+                  </div>
+
+                  <div class="pattern-row">
+                    <div class="pattern-row-top">
+                      <span class="pattern-name">Hands / Quads (3K+)</span>
+                      <span id="patHandPct" class="pattern-val mono">0.0%</span>
+                    </div>
+                    <div class="pattern-track"><div id="patHandBar" class="pattern-fill fill-hand" style="width: 0%"></div></div>
+                  </div>
+
+                  <div class="pattern-row">
+                    <div class="pattern-row-top">
+                      <span class="pattern-name">Long Note (LN)</span>
+                      <span id="patLnPct" class="pattern-val mono">0.0%</span>
+                    </div>
+                    <div class="pattern-track"><div id="patLnBar" class="pattern-fill fill-ln" style="width: 0%"></div></div>
+                  </div>
+
+                  <div class="pattern-row">
+                    <div class="pattern-row-top">
+                      <span class="pattern-name">Jack Density (&lt;180ms)</span>
+                      <span id="patJackPct" class="pattern-val mono">0.0%</span>
+                    </div>
+                    <div class="pattern-track"><div id="patJackBar" class="pattern-fill fill-jack" style="width: 0%"></div></div>
+                  </div>
                 </div>
+              </div>
+            </div>
+          </section>
+
+          <!-- Collapsible 3: Judgement / OD Simulator (Shown when .osu/.osz & .osr loaded) -->
+          <section id="odSimulatorPanel" class="panel collapsible-card hidden" data-collapse-id="replay-odsim" aria-label="Judgement dan OD Simulator">
+            <div class="collapsible-head" role="button" tabindex="0" aria-expanded="true">
+              <div class="collapsible-head-main">
+                <h2>
+                  Judgement / OD Simulator
+                  <span class="info-tip" tabindex="0" data-tip="Hasil re-judge bersifat estimasi (±0.1%–0.3%) karena file .osr hanya menyimpan timestamp input per frame, bukan polling rate mentah saat bermain.">ⓘ</span>
+                </h2>
+                <p id="odSimWindowDesc" class="section-sub mono">OD 8.0 · MAX ±16ms · 300 ±40.5ms · LN ScoreV1 Combined</p>
+              </div>
+              <div class="collapsible-head-right">
                 <button id="odSimResetBtn" class="ghost-btn" type="button">Reset ke OD Map</button>
+                <span class="collapse-chevron" aria-hidden="true">▾</span>
               </div>
+            </div>
 
-              <div class="od-sim-controls">
-                <div class="od-slider-wrap">
-                  <label class="control-label" for="odSimSlider">Simulate OD</label>
-                  <input
-                    id="odSimSlider"
-                    type="range"
-                    min="0"
-                    max="10"
-                    step="0.1"
-                    value="8.0"
-                    aria-label="Simulasi Overall Difficulty (0.0 sampai 10.0, kelipatan 0.1)"
-                  />
-                  <div class="od-num-box">
-                    <span id="odSimPrefix" class="od-num-prefix mono">OD</span>
+            <div class="collapsible-body">
+              <div class="collapsible-inner">
+                <div class="od-sim-controls">
+                  <div class="od-slider-wrap">
+                    <label class="control-label" for="odSimSlider">Simulate OD</label>
                     <input
-                      id="odSimNumberInput"
-                      type="number"
+                      id="odSimSlider"
+                      type="range"
                       min="0"
                       max="10"
                       step="0.1"
                       value="8.0"
-                      class="od-num-input mono"
-                      aria-label="Input angka Simulate OD"
+                      aria-label="Simulasi Overall Difficulty (0.0 sampai 10.0, kelipatan 0.1)"
                     />
-                  </div>
-                </div>
-
-                <div id="odSimPresetGroup" class="segmented od-presets" role="group" aria-label="Preset OD dan Etterna Judge">
-                  <button type="button" class="seg-btn" data-preset="od7">OD 7</button>
-                  <button type="button" class="seg-btn" data-preset="od8">OD 8</button>
-                  <button type="button" class="seg-btn" data-preset="od9">OD 9</button>
-                  <button type="button" class="seg-btn" data-preset="j4">J4</button>
-                  <button type="button" class="seg-btn" data-preset="j5">J5</button>
-                  <button type="button" class="seg-btn" data-preset="j6">J6</button>
-                </div>
-              </div>
-
-              <div class="od-sim-results">
-                <div class="od-sim-summary">
-                  <div id="simGradeBadge" class="grade-badge grade-badge-sm mono" data-grade="S">S</div>
-                  <div class="od-sim-metric">
-                    <span class="hud-label sim-acc-label">
-                      <span>Sim. Accuracy</span>
-                      <span class="est-pill" title="Hasil simulasi merupakan estimasi karena file .osr hanya menyimpan input per frame">~ Estimasi</span>
-                    </span>
-                    <div class="od-acc-row">
-                      <strong id="simAccuracyVal" class="mono">0.00%</strong>
-                      <span id="simAccDelta" class="sim-delta mono" data-dir="flat">0.00%</span>
+                    <div class="od-num-box">
+                      <span id="odSimPrefix" class="od-num-prefix mono">OD</span>
+                      <input
+                        id="odSimNumberInput"
+                        type="number"
+                        min="0"
+                        max="10"
+                        step="0.1"
+                        value="8.0"
+                        class="od-num-input mono"
+                        aria-label="Input angka Simulate OD"
+                      />
                     </div>
                   </div>
-                  <div class="od-sim-metric">
-                    <span class="hud-label">
-                      MA Ratio
-                      <span class="info-tip" tabindex="0" data-tip="Perbandingan jumlah MAX (Marvelous) berbanding 300 (Perfect). Makin tinggi makin presisi.">ⓘ</span>
-                    </span>
-                    <strong id="simMaRatio" class="mono">—</strong>
+
+                  <div id="odSimPresetGroup" class="segmented od-presets" role="group" aria-label="Preset OD dan Etterna Judge">
+                    <button type="button" class="seg-btn" data-preset="od7">OD 7</button>
+                    <button type="button" class="seg-btn" data-preset="od8">OD 8</button>
+                    <button type="button" class="seg-btn" data-preset="od9">OD 9</button>
+                    <button type="button" class="seg-btn" data-preset="j4">J4</button>
+                    <button type="button" class="seg-btn" data-preset="j5">J5</button>
+                    <button type="button" class="seg-btn" data-preset="j6">J6</button>
                   </div>
                 </div>
 
-                <div class="judgment-grid judgment-grid-sm">
-                  <div class="judge-item judge-max">
-                    <span class="judge-name">MAX</span>
-                    <strong id="simJudgeMax" class="mono">0</strong>
+                <div class="od-sim-results">
+                  <div class="od-sim-summary">
+                    <div id="simGradeBadge" class="grade-badge grade-badge-sm mono" data-grade="S">S</div>
+                    <div class="od-sim-metric">
+                      <span class="hud-label sim-acc-label">
+                        <span>Sim. Accuracy</span>
+                        <span class="est-pill" title="Hasil simulasi merupakan estimasi karena file .osr hanya menyimpan input per frame">~ Estimasi</span>
+                      </span>
+                      <div class="od-acc-row">
+                        <strong id="simAccuracyVal" class="mono">0.00%</strong>
+                        <span id="simAccDelta" class="sim-delta mono" data-dir="flat">0.00%</span>
+                      </div>
+                    </div>
+                    <div class="od-sim-metric">
+                      <span class="hud-label">
+                        MA Ratio
+                        <span class="info-tip" tabindex="0" data-tip="Perbandingan jumlah MAX (Marvelous) berbanding 300 (Perfect). Makin tinggi makin presisi.">ⓘ</span>
+                      </span>
+                      <strong id="simMaRatio" class="mono">—</strong>
+                    </div>
                   </div>
-                  <div class="judge-item judge-300">
-                    <span class="judge-name">300</span>
-                    <strong id="simJudge300" class="mono">0</strong>
-                  </div>
-                  <div class="judge-item judge-200">
-                    <span class="judge-name">200</span>
-                    <strong id="simJudge200" class="mono">0</strong>
-                  </div>
-                  <div class="judge-item judge-100">
-                    <span class="judge-name">100</span>
-                    <strong id="simJudge100" class="mono">0</strong>
-                  </div>
-                  <div class="judge-item judge-50">
-                    <span class="judge-name">50</span>
-                    <strong id="simJudge50" class="mono">0</strong>
-                  </div>
-                  <div class="judge-item judge-miss">
-                    <span class="judge-name">Miss</span>
-                    <strong id="simJudgeMiss" class="mono">0</strong>
-                  </div>
-                </div>
 
-                <div class="judge-stacked-bar" role="img" aria-label="Proporsi judgment hasil simulasi OD">
-                  <div id="simBarMax" class="jbar-seg jbar-max" style="width: 0%"></div>
-                  <div id="simBar300" class="jbar-seg jbar-300" style="width: 0%"></div>
-                  <div id="simBar200" class="jbar-seg jbar-200" style="width: 0%"></div>
-                  <div id="simBar100" class="jbar-seg jbar-100" style="width: 0%"></div>
-                  <div id="simBar50" class="jbar-seg jbar-50" style="width: 0%"></div>
-                  <div id="simBarMiss" class="jbar-seg jbar-miss" style="width: 0%"></div>
+                  <div class="judgment-grid judgment-grid-sm">
+                    <div class="judge-item judge-max">
+                      <span class="judge-name">MAX</span>
+                      <strong id="simJudgeMax" class="mono">0</strong>
+                    </div>
+                    <div class="judge-item judge-300">
+                      <span class="judge-name">300</span>
+                      <strong id="simJudge300" class="mono">0</strong>
+                    </div>
+                    <div class="judge-item judge-200">
+                      <span class="judge-name">200</span>
+                      <strong id="simJudge200" class="mono">0</strong>
+                    </div>
+                    <div class="judge-item judge-100">
+                      <span class="judge-name">100</span>
+                      <strong id="simJudge100" class="mono">0</strong>
+                    </div>
+                    <div class="judge-item judge-50">
+                      <span class="judge-name">50</span>
+                      <strong id="simJudge50" class="mono">0</strong>
+                    </div>
+                    <div class="judge-item judge-miss">
+                      <span class="judge-name">Miss</span>
+                      <strong id="simJudgeMiss" class="mono">0</strong>
+                    </div>
+                  </div>
+
+                  <div class="judge-stacked-bar" role="img" aria-label="Proporsi judgment hasil simulasi OD">
+                    <div id="simBarMax" class="jbar-seg jbar-max" style="width: 0%"></div>
+                    <div id="simBar300" class="jbar-seg jbar-300" style="width: 0%"></div>
+                    <div id="simBar200" class="jbar-seg jbar-200" style="width: 0%"></div>
+                    <div id="simBar100" class="jbar-seg jbar-100" style="width: 0%"></div>
+                    <div id="simBar50" class="jbar-seg jbar-50" style="width: 0%"></div>
+                    <div id="simBarMiss" class="jbar-seg jbar-miss" style="width: 0%"></div>
+                  </div>
                 </div>
               </div>
             </div>
           </section>
 
-          <!-- Replay Overall Telemetry Strip -->
-          <section class="panel">
-            <div class="section-head">
-              <div>
-                <h2>Ringkasan Statistik Replay</h2>
-                <p class="section-sub">Analisis menyeluruh dari seluruh stream input file <code>.osr</code></p>
-              </div>
-              <span id="replayPeakJumpBadge" class="meta-badge mono clickable-badge" title="Klik untuk lompat ke detik Peak KPS">Peak @ 0:00</span>
-            </div>
-
-            <div class="replay-summary-grid">
-              <div class="hud-item">
-                <span class="hud-label">Overall KPS</span>
-                <span class="hud-value mono" id="repStatOverallKps">0.00</span>
-              </div>
-              <div class="hud-item">
-                <span class="hud-label">Peak KPS (1s)</span>
-                <span class="hud-value mono" id="repStatPeakKps">0.00</span>
-              </div>
-              <div class="hud-item">
-                <span class="hud-label">Total Presses</span>
-                <span class="hud-value mono" id="repStatTotalPresses">0</span>
-              </div>
-              <div class="hud-item">
-                <span class="hud-label">Avg Hold Time</span>
-                <span class="hud-value mono" id="repStatAvgHold">0.0 ms</span>
-              </div>
-            </div>
-          </section>
-
-          <!-- Replay Left vs Right Comparison -->
-          <section class="panel comparison-panel">
-            <div class="section-head">
-              <div>
-                <h2>Komparasi Tangan Kiri vs Kanan (Replay)</h2>
+          <!-- Collapsible 4: Komparasi Kiri vs Kanan (Replay) -->
+          <section class="panel comparison-panel collapsible-card" data-collapse-id="replay-compare">
+            <div class="collapsible-head" role="button" tabindex="0" aria-expanded="true">
+              <div class="collapsible-head-main">
+                <h2>Komparasi Tangan Kiri vs Kanan</h2>
                 <p id="repCompareSub" class="section-sub">Perbandingan distribusi input dan hold time Kiri vs Kanan</p>
               </div>
-              <span id="repCenterSummaryBadge" class="meta-badge meta-center hidden"></span>
-            </div>
-
-            <div class="compare-grid">
-              <div class="hand-card hand-left">
-                <div class="hand-card-head">
-                  <span class="hand-tag">Tangan Kiri (L)</span>
-                  <span class="hand-taps mono" id="repLeftCount">0 presses</span>
-                </div>
-                <div class="hand-metrics" id="repLeftMetricsGrid">
-                  <div class="hand-metric">
-                    <span class="metric-label">Avg KPS</span>
-                    <span class="metric-val mono" id="repLeftKps">0.00</span>
-                  </div>
-                  <div class="hand-metric">
-                    <span class="metric-label">Avg Hold</span>
-                    <span class="metric-val mono" id="repLeftHold">0.0ms</span>
-                  </div>
-                  <div class="hand-metric hidden" id="repLeftHitErrWrap">
-                    <span class="metric-label">
-                      Hit Error / UR
-                      <span class="info-tip" tabindex="0" data-tip="Selisih rata-rata waktu tekan vs note asli (- Early, + Late) &amp; Unstable Rate tangan kiri.">ⓘ</span>
-                    </span>
-                    <span class="metric-val mono" id="repLeftHitErr">—</span>
-                  </div>
-                  <div class="hand-metric hidden" id="repLeftLnErrWrap">
-                    <span class="metric-label">
-                      LN Rel. Err / UR
-                      <span class="info-tip" tabindex="0" data-tip="Selisih waktu lepas Long Note vs ekor asli (- Early/Dropped, + Late) &amp; Release UR tangan kiri.">ⓘ</span>
-                    </span>
-                    <span class="metric-val mono" id="repLeftLnErr">—</span>
-                  </div>
-                </div>
-              </div>
-
-              <div class="hand-card hand-right">
-                <div class="hand-card-head">
-                  <span class="hand-tag">Tangan Kanan (R)</span>
-                  <span class="hand-taps mono" id="repRightCount">0 presses</span>
-                </div>
-                <div class="hand-metrics" id="repRightMetricsGrid">
-                  <div class="hand-metric">
-                    <span class="metric-label">Avg KPS</span>
-                    <span class="metric-val mono" id="repRightKps">0.00</span>
-                  </div>
-                  <div class="hand-metric">
-                    <span class="metric-label">Avg Hold</span>
-                    <span class="metric-val mono" id="repRightHold">0.0ms</span>
-                  </div>
-                  <div class="hand-metric hidden" id="repRightHitErrWrap">
-                    <span class="metric-label">
-                      Hit Error / UR
-                      <span class="info-tip" tabindex="0" data-tip="Selisih rata-rata waktu tekan vs note asli (- Early, + Late) &amp; Unstable Rate tangan kanan.">ⓘ</span>
-                    </span>
-                    <span class="metric-val mono" id="repRightHitErr">—</span>
-                  </div>
-                  <div class="hand-metric hidden" id="repRightLnErrWrap">
-                    <span class="metric-label">
-                      LN Rel. Err / UR
-                      <span class="info-tip" tabindex="0" data-tip="Selisih waktu lepas Long Note vs ekor asli (- Early/Dropped, + Late) &amp; Release UR tangan kanan.">ⓘ</span>
-                    </span>
-                    <span class="metric-val mono" id="repRightLnErr">—</span>
-                  </div>
-                </div>
+              <div class="collapsible-head-right">
+                <span id="repCenterSummaryBadge" class="meta-text meta-center hidden"></span>
+                <span class="collapse-chevron" aria-hidden="true">▾</span>
               </div>
             </div>
 
-            <!-- Hand Balance Bar -->
-            <div class="balance-block">
-              <div class="balance-labels">
-                <span class="balance-left mono" id="repBalanceLeft">50.0% L</span>
-                <span class="balance-title">Hand Balance</span>
-                <span class="balance-right mono" id="repBalanceRight">50.0% R</span>
-              </div>
-              <div class="balance-bar-track" role="img" aria-label="Rasio balance tangan kiri dan kanan pada replay">
-                <div id="repBalanceFillLeft" class="balance-fill-left" style="width: 50%"></div>
-                <div class="balance-midline" aria-hidden="true"></div>
-              </div>
-            </div>
+            <div class="collapsible-body">
+              <div class="collapsible-inner">
+                <!-- Compact Overall Replay Strip integrated cleanly -->
+                <div class="replay-summary-grid">
+                  <div class="hud-item">
+                    <span class="hud-label">Overall KPS</span>
+                    <span class="hud-value mono" id="repStatOverallKps">0.00</span>
+                  </div>
+                  <div class="hud-item">
+                    <span class="hud-label">Peak KPS (1s)</span>
+                    <span class="hud-value mono" id="repStatPeakKps">0.00</span>
+                  </div>
+                  <div class="hud-item">
+                    <span class="hud-label">Total Presses</span>
+                    <span class="hud-value mono" id="repStatTotalPresses">0</span>
+                  </div>
+                  <div class="hud-item">
+                    <span class="hud-label">Avg Hold Time</span>
+                    <span class="hud-value mono" id="repStatAvgHold">0.0 ms</span>
+                  </div>
+                </div>
 
-            <!-- Replay Verdict -->
-            <div id="repVerdictBox" class="verdict-box" data-tone="neutral">
-              <div class="verdict-badge" id="repVerdictBadge">Analisis</div>
-              <div class="verdict-body">
-                <p class="verdict-title" id="repVerdictTitle">—</p>
-                <p class="verdict-desc" id="repVerdictDesc">—</p>
+                <div class="compare-grid">
+                  <div class="hand-card hand-left">
+                    <div class="hand-card-head">
+                      <span class="hand-tag">Tangan Kiri (L)</span>
+                      <span class="hand-taps mono" id="repLeftCount">0 presses</span>
+                    </div>
+                    <div class="hand-metrics" id="repLeftMetricsGrid">
+                      <div class="hand-metric">
+                        <span class="metric-label">Avg KPS</span>
+                        <span class="metric-val mono" id="repLeftKps">0.00</span>
+                      </div>
+                      <div class="hand-metric">
+                        <span class="metric-label">Avg Hold</span>
+                        <span class="metric-val mono" id="repLeftHold">0.0ms</span>
+                      </div>
+                      <div class="hand-metric hidden" id="repLeftHitErrWrap">
+                        <span class="metric-label">
+                          Hit Error / UR
+                          <span class="info-tip" tabindex="0" data-tip="Selisih rata-rata waktu tekan vs note asli (- Early, + Late) &amp; Unstable Rate tangan kiri.">ⓘ</span>
+                        </span>
+                        <span class="metric-val mono" id="repLeftHitErr">—</span>
+                      </div>
+                      <div class="hand-metric hidden" id="repLeftLnErrWrap">
+                        <span class="metric-label">
+                          LN Rel. Err / UR
+                          <span class="info-tip" tabindex="0" data-tip="Selisih waktu lepas Long Note vs ekor asli (- Early/Dropped, + Late) &amp; Release UR tangan kiri.">ⓘ</span>
+                        </span>
+                        <span class="metric-val mono" id="repLeftLnErr">—</span>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div class="hand-card hand-right">
+                    <div class="hand-card-head">
+                      <span class="hand-tag">Tangan Kanan (R)</span>
+                      <span class="hand-taps mono" id="repRightCount">0 presses</span>
+                    </div>
+                    <div class="hand-metrics" id="repRightMetricsGrid">
+                      <div class="hand-metric">
+                        <span class="metric-label">Avg KPS</span>
+                        <span class="metric-val mono" id="repRightKps">0.00</span>
+                      </div>
+                      <div class="hand-metric">
+                        <span class="metric-label">Avg Hold</span>
+                        <span class="metric-val mono" id="repRightHold">0.0ms</span>
+                      </div>
+                      <div class="hand-metric hidden" id="repRightHitErrWrap">
+                        <span class="metric-label">
+                          Hit Error / UR
+                          <span class="info-tip" tabindex="0" data-tip="Selisih rata-rata waktu tekan vs note asli (- Early, + Late) &amp; Unstable Rate tangan kanan.">ⓘ</span>
+                        </span>
+                        <span class="metric-val mono" id="repRightHitErr">—</span>
+                      </div>
+                      <div class="hand-metric hidden" id="repRightLnErrWrap">
+                        <span class="metric-label">
+                          LN Rel. Err / UR
+                          <span class="info-tip" tabindex="0" data-tip="Selisih waktu lepas Long Note vs ekor asli (- Early/Dropped, + Late) &amp; Release UR tangan kanan.">ⓘ</span>
+                        </span>
+                        <span class="metric-val mono" id="repRightLnErr">—</span>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="balance-block">
+                  <div class="balance-labels">
+                    <span class="balance-left mono" id="repBalanceLeft">50.0% L</span>
+                    <span class="balance-title">Hand Balance</span>
+                    <span class="balance-right mono" id="repBalanceRight">50.0% R</span>
+                  </div>
+                  <div class="balance-bar-track" role="img" aria-label="Rasio balance tangan kiri dan kanan pada replay">
+                    <div id="repBalanceFillLeft" class="balance-fill-left" style="width: 50%"></div>
+                    <div class="balance-midline" aria-hidden="true"></div>
+                  </div>
+                </div>
+
+                <div id="repVerdictBox" class="verdict-box" data-tone="neutral">
+                  <div class="verdict-badge" id="repVerdictBadge">Analisis</div>
+                  <div class="verdict-body">
+                    <p class="verdict-title" id="repVerdictTitle">—</p>
+                    <p class="verdict-desc" id="repVerdictDesc">—</p>
+                  </div>
+                </div>
               </div>
             </div>
           </section>
 
-          <!-- Replay KPS Timeline Chart (Click to Seek) -->
-          <section class="panel chart-panel">
-            <div class="section-head">
-              <div>
+          <!-- Collapsible 5: Grafik KPS Sepanjang Map (Click to Seek) -->
+          <section class="panel chart-panel collapsible-card" data-collapse-id="replay-chart">
+            <div class="collapsible-head" role="button" tabindex="0" aria-expanded="true">
+              <div class="collapsible-head-main">
                 <h2>Grafik KPS Sepanjang Map</h2>
                 <p class="section-sub">Klik titik mana saja di grafik untuk langsung melompat ke detik tersebut di Replay Viewer</p>
               </div>
-              <span class="meta-badge mono">Klik Grafik → Seek</span>
+              <div class="collapsible-head-right">
+                <button id="replayPeakJumpBadge" class="ghost-btn ghost-btn-xs mono clickable-badge" type="button" title="Klik untuk lompat ke detik Peak KPS">Peak @ 0:00</button>
+                <span class="collapse-chevron" aria-hidden="true">▾</span>
+              </div>
             </div>
-            <div class="chart-container replay-kps-chart-box">
-              <canvas id="replayKpsChart" aria-label="Grafik KPS sepanjang map replay"></canvas>
+            <div class="collapsible-body">
+              <div class="collapsible-inner">
+                <div class="chart-container replay-kps-chart-box">
+                  <canvas id="replayKpsChart" aria-label="Grafik KPS sepanjang map replay"></canvas>
+                </div>
+              </div>
             </div>
           </section>
 
-          <!-- Replay Per-Key Breakdown -->
-          <section class="panel breakdown-panel">
-            <div class="section-head">
-              <div>
-                <h2>Per-Key Breakdown (Replay)</h2>
+          <!-- Collapsible 6: Per-Key Breakdown (Replay) -->
+          <section class="panel breakdown-panel collapsible-card" data-collapse-id="replay-perkey">
+            <div class="collapsible-head" role="button" tabindex="0" aria-expanded="true">
+              <div class="collapsible-head-main">
+                <h2>Per-Key Breakdown</h2>
                 <p id="repBreakdownSub" class="section-sub">Distribusi input dan rata-rata hold time (ms) per kolom jari</p>
               </div>
+              <div class="collapsible-head-right">
+                <span class="collapse-chevron" aria-hidden="true">▾</span>
+              </div>
             </div>
-            <div id="replayPerKeyGrid" class="per-key-grid">
-              <!-- Populated dynamically -->
+            <div class="collapsible-body">
+              <div class="collapsible-inner">
+                <div id="replayPerKeyGrid" class="per-key-grid">
+                  <!-- Populated dynamically -->
+                </div>
+              </div>
             </div>
           </section>
         </div>
@@ -1186,8 +1254,8 @@
               src="./T_Treasure131_UI.avif"
               alt="PE-LAB Icon"
               class="pelab-promo-img"
-              width="52"
-              height="52"
+              width="48"
+              height="48"
             />
             <div class="pelab-promo-copy">
               <span class="pelab-promo-eyebrow mono">PE-LAB · EXPERIMENT HUB</span>
@@ -1236,15 +1304,14 @@
         <button type="button" class="seg-btn" role="tab" aria-selected="false" data-tab="glossary">Glosarium Istilah</button>
       </div>
 
-      <!-- Tab 1: Cara Pakai -->
       <div id="guideTabUsage" class="modal-body" role="tabpanel">
         <div class="guide-section">
           <h3>4 Mode Benchmark</h3>
           <ul class="guide-list">
-            <li><strong>Time:</strong> Uji kecepatan &amp; stamina dalam batas waktu (5s–30s / custom). Dilengkapi <em>Key Overlay Trail</em> dan grafik stamina Kiri vs Kanan.</li>
+            <li><strong>Time:</strong> Uji kecepatan (KPS / BPM) &amp; stamina dalam batas waktu (5s–30s / custom) dengan <em>Key Overlay Trail</em>.</li>
             <li><strong>Clicks:</strong> Uji kecepatan mencapai target jumlah ketukan tertentu (50–200 taps / custom).</li>
-            <li><strong>LN Release:</strong> Simulasi jatuh Long Note (<em>Single</em>, <em>Alternating</em>, <em>Staggered / release hell</em>) untuk melatih presisi lepas tombol.</li>
-            <li><strong>Replay (.osr / .osz):</strong> Upload file replay <code>.osr</code> osu!mania (opsional + file <code>.osu</code> atau <code>.osz</code>) buat memutar ulang dengan audio, background, dan analisis error Kiri vs Kanan 100% lokal di browser.</li>
+            <li><strong>LN Release:</strong> Simulasi jatuh Long Note (<em>Single</em>, <em>Alternating</em>, <em>Staggered</em>) untuk melatih presisi lepas tombol.</li>
+            <li><strong>Replay (.osr / .osz):</strong> Bedah file replay <code>.osr</code> osu!mania (opsional + <code>.osu</code>/<code>.osz</code> + skin <code>.osk</code>) dengan audio sync, OD Simulator, dan analisis error Kiri vs Kanan.</li>
           </ul>
         </div>
 
@@ -1261,17 +1328,16 @@
         <div class="guide-section">
           <h3>Cara Baca Visual Replay Viewer</h3>
           <p class="guide-text">
-            <strong>Target Map (.osu)</strong> digambar lebar dan netral (abu-abu/putih transparan) sebagai patokan di layer bawah. Di atasnya, <strong>Input Kamu (.osr)</strong> digambar sebagai pita ramping berwarna terang (<strong>Cyan = Kiri</strong>, <strong>Ungu = Kanan</strong>) dengan garis penanda awal (tekan) dan akhir (lepas). Jika garis awal pita ada di <em>bawah</em> kepala note (pada Downscroll), artinya kamu menekan <strong>Early</strong>; jika di <em>atas</em>, berarti <strong>Late</strong>.
+            <strong>Target Map (.osu)</strong> digambar solid di layer bawah (Bar, Circle, atau Custom <code>.osk</code>). Di atasnya, <strong>Input Kamu (.osr)</strong> tampil sebagai pita ramping berwarna terang (<strong>Cyan = Kiri</strong>, <strong>Ungu = Kanan</strong>) dengan penanda awal tekan dan akhir lepas untuk melihat selisih <em>early/late</em> dan <em>dropped LN</em>.
           </p>
         </div>
       </div>
 
-      <!-- Tab 2: Glosarium Istilah -->
       <div id="guideTabGlossary" class="modal-body hidden" role="tabpanel">
         <dl class="glossary-list">
           <div class="glossary-item">
-            <dt>KPS (Keys Per Second)</dt>
-            <dd>Jumlah ketukan tombol per detik. Dipakai untuk mengukur kecepatan rata-rata maupun puncak (<em>Peak KPS</em>) tangan kiri vs kanan.</dd>
+            <dt>KPS &amp; BPM (1/4 Stream)</dt>
+            <dd><strong>KPS</strong> adalah jumlah ketukan per detik. <strong>BPM</strong> dihitung dengan konversi standar 1/4 stream (<code>BPM = KPS × 15</code>), sama seperti osuStreamSpeed.js.</dd>
           </div>
           <div class="glossary-item">
             <dt>UR (Unstable Rate)</dt>
@@ -1279,23 +1345,19 @@
           </div>
           <div class="glossary-item">
             <dt>Hit Error (Early / Late)</dt>
-            <dd>Selisih waktu antara saat kamu menekan tombol vs waktu asli note di beatmap (dalam ms). Nilai <strong>negatif (-)</strong> berarti <em>Early</em> (kecepetan), <strong>positif (+)</strong> berarti <em>Late</em> (telat).</dd>
+            <dd>Selisih waktu antara saat kamu menekan tombol vs waktu asli note di beatmap (ms). <strong>Negatif (-)</strong> = <em>Early</em>, <strong>positif (+)</strong> = <em>Late</em>.</dd>
           </div>
           <div class="glossary-item">
-            <dt>LN Release Error</dt>
-            <dd>Selisih waktu saat kamu melepas tombol Long Note dibanding posisi ekor aslinya (ms). Nilai positif besar menandakan jari lengket (<em>sticky finger / release hell</em>).</dd>
+            <dt>LN Release Error &amp; Dropped LN</dt>
+            <dd>Selisih waktu lepas Long Note dibanding ekor aslinya (ms). Jika dilepas jauh sebelum ekor selesai (&lt;-100ms), ditandai sebagai <em>Dropped LN</em>.</dd>
           </div>
           <div class="glossary-item">
-            <dt>Dropped LN</dt>
-            <dd>Long Note yang dilepas terlalu cepat (lebih dari 100ms sebelum ekor aslinya selesai), ditandai dengan garis tepi merah di Replay Viewer.</dd>
+            <dt>MA Ratio (MAX : 300)</dt>
+            <dd>Perbandingan jumlah Marvelous (MAX/300g) berbanding Perfect (300). Makin tinggi rasio ini, makin presisi akurasi timing-mu.</dd>
           </div>
           <div class="glossary-item">
-            <dt>Hand Balance</dt>
-            <dd>Rasio persentase beban ketukan antara Tangan Kiri vs Tangan Kanan (ideal dekat 50% / 50% untuk pola seimbang).</dd>
-          </div>
-          <div class="glossary-item">
-            <dt>Avg Hold Time</dt>
-            <dd>Rata-rata lama tombol ditahan sebelum dilepas (dalam ms). Berguna untuk mendeteksi jari mana yang paling lambat mengangkat atau rawan <em>fingerlock</em>.</dd>
+            <dt>Hand Balance &amp; Avg Hold Time</dt>
+            <dd><strong>Hand Balance</strong> mengukur rasio beban Tangan Kiri vs Kanan. <strong>Avg Hold Time</strong> menunjukkan lama tombol ditahan (ms) untuk mendeteksi jari yang rawan <em>fingerlock</em>.</dd>
           </div>
         </dl>
       </div>

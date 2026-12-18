@@ -111,6 +111,7 @@
     titleHeading: document.getElementById('replayTitleHeading'),
     heroArtistCreator: document.getElementById('heroArtistCreator'),
     heroDiffPill: document.getElementById('heroDiffPill'),
+    heroMetaLine: document.getElementById('heroMetaLine'),
     modsBadge: document.getElementById('replayModsBadge'),
     keysBadge: document.getElementById('replayKeysBadge'),
     osuBadge: document.getElementById('replayOsuBadge'),
@@ -2898,8 +2899,7 @@
 
       el.bmInfoOd.textContent = `OD ${formatOdHp(parsedOsu.od)}`;
       el.bmInfoHp.textContent = `HP ${formatOdHp(parsedOsu.hp)}`;
-      el.bmInfoOd.classList.remove('hidden');
-      el.bmInfoHp.classList.remove('hidden');
+      el.heroMetaLine.classList.remove('hidden');
 
       const rate = parsedOsr.isDt ? 1.5 : parsedOsr.isHt ? 0.75 : 1.0;
       const b = parsedOsu.bpmStats;
@@ -2911,14 +2911,12 @@
           minScaled === maxScaled
             ? `${mainScaled} BPM`
             : `${mainScaled} BPM (${minScaled}–${maxScaled})`;
-        el.bmInfoBpm.classList.remove('hidden');
       } else {
-        el.bmInfoBpm.classList.add('hidden');
+        el.bmInfoBpm.textContent = '— BPM';
       }
 
       const durScaled = (parsedOsu.mapDurationMs || 0) / rate;
       el.bmInfoDuration.textContent = formatClock(durScaled, false);
-      el.bmInfoDuration.classList.remove('hidden');
 
       const sourceTag = oszContext ? '.osz' : '.osu';
       el.osuBadge.textContent = parsedOsr.isMirror ? `${sourceTag} + MR` : sourceTag;
@@ -2929,10 +2927,7 @@
       el.titleHeading.textContent = `${parsedOsr.playerName} — Replay`;
       el.heroArtistCreator.textContent = 'Upload file .osu / .osz untuk info beatmap, pattern density & OD simulator';
       el.heroDiffPill.classList.add('hidden');
-      el.bmInfoOd.classList.add('hidden');
-      el.bmInfoHp.classList.add('hidden');
-      el.bmInfoBpm.classList.add('hidden');
-      el.bmInfoDuration.classList.add('hidden');
+      el.heroMetaLine.classList.add('hidden');
       el.osuBadge.classList.add('hidden');
       el.legendOsu.classList.add('hidden');
       el.keyOverrideWrap.classList.remove('hidden');
@@ -3913,6 +3908,11 @@
     onCenterAssignChanged() {
       if (parsedOsr) {
         renderAllReplayViews(false);
+      }
+    },
+    onChartExpanded() {
+      if (kpsChartInstance) {
+        kpsChartInstance.resize();
       }
     },
   };
