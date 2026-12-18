@@ -13,6 +13,7 @@
   <link rel="stylesheet" href="./style.css" />
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/lzma@2.3.2/src/lzma-d-min.js" defer></script>
+  <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js" defer></script>
   <script src="./replay.js" defer></script>
   <script src="./app.js" defer></script>
 </head>
@@ -465,12 +466,12 @@
               <p id="osrFileStatus" class="dropzone-sub">Drag &amp; drop atau klik untuk pilih file .osr (osu!mania)</p>
             </div>
 
-            <!-- .osu Dropzone (Optional) -->
-            <div id="osuDropzone" class="dropzone" tabindex="0" role="button" aria-label="Upload file beatmap .osu opsional">
-              <input id="osuFileInput" type="file" accept=".osu" class="hidden" />
+            <!-- .osu / .osz Dropzone (Optional) -->
+            <div id="osuDropzone" class="dropzone" tabindex="0" role="button" aria-label="Upload file beatmap .osu atau .osz opsional">
+              <input id="osuFileInput" type="file" accept=".osu,.osz" class="hidden" />
               <div class="dropzone-badge optional">OPSIONAL</div>
-              <p class="dropzone-title">File Beatmap <code>.osu</code></p>
-              <p id="osuFileStatus" class="dropzone-sub">Tambahkan .osu buat lihat note asli + hitung Hit Error, LN Release Error &amp; UR</p>
+              <p class="dropzone-title">File Beatmap <code>.osu / .osz</code></p>
+              <p id="osuFileStatus" class="dropzone-sub">Upload .osu atau .osz (otomatis ekstrak diff, lagu audio &amp; background)</p>
             </div>
           </div>
 
@@ -493,12 +494,26 @@
               </div>
             </div>
 
+            <!-- Difficulty Selector (Shown when .osz contains difficulties) -->
+            <div id="replayDiffRow" class="replay-diff-row hidden">
+              <label class="replay-diff-label" for="replayDiffSelect">
+                <span class="control-label">Difficulty (.osz)</span>
+                <span id="replayDiffMatchBadge" class="meta-badge mono hidden">MD5 Match</span>
+              </label>
+              <select id="replayDiffSelect" class="replay-diff-select" aria-label="Pilih difficulty beatmap dari file .osz"></select>
+            </div>
+
             <!-- Viewer Controls Toolbar -->
             <div class="replay-viewer-toolbar">
               <div class="replay-tool-left">
                 <div id="replayScrollDirGroup" class="segmented" role="radiogroup" aria-label="Arah scroll replay">
                   <button type="button" class="seg-btn active" data-dir="down">Downscroll</button>
                   <button type="button" class="seg-btn" data-dir="up">Upscroll</button>
+                </div>
+
+                <div id="replaySkinGroup" class="segmented" role="radiogroup" aria-label="Pilih skin note replay">
+                  <button type="button" class="seg-btn active" data-skin="bar">Bar</button>
+                  <button type="button" class="seg-btn" data-skin="circle">Circle</button>
                 </div>
 
                 <div id="replayKeyOverrideWrap" class="replay-key-override">
@@ -513,24 +528,52 @@
                 </div>
               </div>
 
-              <label class="trail-speed-control" for="replayScrollSpeedSlider">
-                <span>Scroll Speed</span>
-                <input
-                  id="replayScrollSpeedSlider"
-                  type="range"
-                  min="250"
-                  max="1100"
-                  step="25"
-                  value="560"
-                  aria-label="Kecepatan scroll replay viewer"
-                />
-                <span id="replayScrollSpeedVal" class="mono">560 px/s</span>
-              </label>
+              <div class="replay-sliders-right">
+                <label class="trail-speed-control" for="replayScrollSpeedSlider">
+                  <span>Speed</span>
+                  <input
+                    id="replayScrollSpeedSlider"
+                    type="range"
+                    min="250"
+                    max="1100"
+                    step="25"
+                    value="560"
+                    aria-label="Kecepatan scroll replay viewer"
+                  />
+                  <span id="replayScrollSpeedVal" class="mono">560</span>
+                </label>
+
+                <label id="replayBgDimWrap" class="trail-speed-control hidden" for="replayBgDimSlider">
+                  <span>BG Dim</span>
+                  <input
+                    id="replayBgDimSlider"
+                    type="range"
+                    min="0"
+                    max="100"
+                    step="5"
+                    value="80"
+                    aria-label="Tingkat gelap background beatmap"
+                  />
+                  <span id="replayBgDimVal" class="mono">80%</span>
+                </label>
+              </div>
             </div>
 
-            <!-- Replay Canvas Stage -->
-            <div class="replay-canvas-box">
-              <canvas id="replayCanvas" aria-label="Interactive osu!mania Replay Viewer"></canvas>
+            <!-- Resizable Replay Canvas Stage -->
+            <div class="replay-stage-resizable">
+              <div id="replayCanvasBox" class="replay-canvas-box">
+                <canvas id="replayCanvas" aria-label="Interactive osu!mania Replay Viewer"></canvas>
+              </div>
+              <div
+                id="replayResizeHandle"
+                class="replay-resize-handle"
+                role="separator"
+                aria-orientation="horizontal"
+                aria-label="Tarik ke atas atau bawah untuk ubah tinggi canvas replay"
+                title="Tarik vertikal untuk mengubah tinggi canvas (260px–750px)"
+              >
+                <span class="resize-grip" aria-hidden="true"></span>
+              </div>
             </div>
 
             <!-- Legend -->
@@ -566,6 +609,38 @@
                   aria-label="Timeline scrubber replay"
                 />
                 <span id="replayTimeTotal" class="mono time-code">0:00.0</span>
+              </div>
+
+              <div id="replayAudioControls" class="replay-audio-controls hidden">
+                <button
+                  id="replayAudioMuteBtn"
+                  class="icon-btn icon-btn-sm"
+                  type="button"
+                  aria-pressed="false"
+                  aria-label="Mute atau unmute lagu beatmap"
+                  title="Mute / Unmute Lagu"
+                >
+                  <svg class="audio-ic-on" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+                    <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+                  </svg>
+                  <svg class="audio-ic-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+                    <line x1="23" y1="9" x2="17" y2="15"></line>
+                    <line x1="17" y1="9" x2="23" y2="15"></line>
+                  </svg>
+                </button>
+                <input
+                  id="replayVolumeSlider"
+                  type="range"
+                  min="0"
+                  max="100"
+                  step="2"
+                  value="50"
+                  aria-label="Volume lagu beatmap"
+                  title="Volume Lagu"
+                />
+                <span id="replayVolumeVal" class="mono audio-vol-label">50%</span>
               </div>
 
               <div id="replaySpeedGroup" class="segmented" role="radiogroup" aria-label="Kecepatan playback replay">

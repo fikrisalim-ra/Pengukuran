@@ -1034,7 +1034,14 @@ input {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
+}
+
+.replay-sliders-right {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 16px;
 }
 
 .replay-key-override {
@@ -1043,13 +1050,56 @@ input {
   gap: 7px;
 }
 
+.replay-diff-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  padding: 9px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-muted);
+  border: 1px solid var(--border);
+}
+
+.replay-diff-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.replay-diff-select {
+  flex: 1;
+  min-width: 200px;
+  max-width: 440px;
+  padding: 6px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  color: var(--text);
+  font-size: 0.82rem;
+  font-weight: 500;
+  cursor: pointer;
+  outline: none;
+}
+
+.replay-diff-select:focus-visible {
+  border-color: var(--accent);
+}
+
+.replay-stage-resizable {
+  display: flex;
+  flex-direction: column;
+}
+
 .replay-canvas-box {
   position: relative;
   width: 100%;
-  height: 340px;
-  border-radius: var(--radius-md);
+  height: 360px;
+  border-radius: var(--radius-md) var(--radius-md) 0 0;
   background: var(--stage-bg);
   border: 1px solid var(--border);
+  border-bottom: none;
   overflow: hidden;
 }
 
@@ -1057,6 +1107,87 @@ input {
   width: 100%;
   height: 100%;
   display: block;
+}
+
+/* DaVinci-style Vertical Resize Handle */
+.replay-resize-handle {
+  height: 14px;
+  border-radius: 0 0 var(--radius-md) var(--radius-md);
+  background: var(--surface-muted);
+  border: 1px solid var(--border);
+  border-top: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: ns-resize;
+  user-select: none;
+  touch-action: none;
+  transition: background-color 0.14s ease, border-color 0.14s ease;
+}
+
+.replay-resize-handle:hover,
+.replay-resize-handle.dragging {
+  background: var(--surface-elev);
+  border-color: var(--left-border);
+}
+
+.resize-grip {
+  width: 44px;
+  height: 4px;
+  border-radius: var(--radius-pill);
+  background: var(--border-strong);
+  transition: background-color 0.14s ease, width 0.14s ease;
+}
+
+.replay-resize-handle:hover .resize-grip,
+.replay-resize-handle.dragging .resize-grip {
+  width: 60px;
+  background: var(--left-color);
+}
+
+.replay-audio-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 8px 2px 4px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-muted);
+  border: 1px solid var(--border);
+}
+
+.icon-btn-sm {
+  padding: 5px 6px;
+  border: none;
+  background: transparent;
+}
+
+.icon-btn-sm:hover {
+  background: var(--surface-elev);
+}
+
+#replayAudioMuteBtn[aria-pressed="true"] .audio-ic-on {
+  display: none;
+}
+
+#replayAudioMuteBtn[aria-pressed="false"] .audio-ic-off {
+  display: none;
+}
+
+#replayAudioMuteBtn[aria-pressed="true"] {
+  color: var(--text-dim);
+}
+
+.replay-audio-controls input[type="range"] {
+  width: 66px;
+  accent-color: var(--left-color);
+  cursor: pointer;
+}
+
+.audio-vol-label {
+  font-size: 0.72rem;
+  color: var(--text-muted);
+  min-width: 30px;
+  text-align: right;
 }
 
 .rebind-hint kbd {

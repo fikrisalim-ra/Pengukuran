@@ -4,9 +4,12 @@
   /* ========================================================================
      Constants
      ======================================================================== */
-  const REPLAY_STORAGE_KEY = 'pelab_pengukuran_replay_prefs_v1';
+  const REPLAY_STORAGE_KEY = 'pelab_pengukuran_replay_prefs_v2';
   const HIT_MATCH_WINDOW_MS = 180;
   const LN_DROPPED_THRESHOLD_MS = -100;
+  const MIN_LN_VISUAL_PX = 20;
+  const MIN_CANVAS_HEIGHT = 260;
+  const MAX_CANVAS_HEIGHT = 750;
 
   const MOD_FLAGS = [
     [1, 'NF'],
@@ -46,16 +49,25 @@
   let isActiveMode = false;
   let getCenterAssignFn = () => 'center';
 
-  let parsedOsr = null;   // { fileName, playerName, score, maxCombo, mods, modList, n300, nGeki, nKatu, n100, n50, nMiss, frames, rawKeyCount }
-  let parsedOsu = null;   // { fileName, title, artist, version, creator, keyCount, od, rawHitObjects }
+  let parsedOsr = null;
+  let parsedOsu = null;
+  let oszContext = null; // { zip, fileName, difficulties: [{ path, md5, osuData }] }
+  let selectedDiffIndex = -1;
+  let diffMatchType = ''; // 'md5' | 'keys' | 'manual' | ''
+
   let activeKeyCount = 4;
   let manualKeyOverride = null;
+  let analysis = null;
 
-  let analysis = null;    // Computed replay inputs, matched notes, stats, KPS timeline
+  // Audio & Background assets extracted from .osz
+  let replayAudio = null;
+  let audioObjectUrl = null;
+  let bgImage = null;
+  let bgObjectUrl = null;
 
   // Playback state
   let isPlaying = false;
-  let playbackTimeMs = 0; // Current song time (ms)
+  let playbackTimeMs = 0;
   let minTimeMs = 0;
   let maxTimeMs = 0;
   let playbackRate = 1.0;
@@ -84,13 +96,23 @@
     keysBadge: document.getElementById('replayKeysBadge'),
     osuBadge: document.getElementById('replayOsuBadge'),
 
+    diffRow: document.getElementById('replayDiffRow'),
+    diffMatchBadge: document.getElementById('replayDiffMatchBadge'),
+    diffSelect: document.getElementById('replayDiffSelect'),
+
     scrollDirGroup: document.getElementById('replayScrollDirGroup'),
+    skinGroup: document.getElementById('replaySkinGroup'),
     keyOverrideWrap: document.getElementById('replayKeyOverrideWrap'),
     keyOverrideGroup: document.getElementById('replayKeyOverrideGroup'),
     scrollSpeedSlider: document.getElementById('replayScrollSpeedSlider'),
     scrollSpeedVal: document.getElementById('replayScrollSpeedVal'),
+    bgDimWrap: document.getElementById('replayBgDimWrap'),
+    bgDimSlider: document.getElementById('replayBgDimSlider'),
+    bgDimVal: document.getElementById('replayBgDimVal'),
 
+    canvasBox: document.getElementById('replayCanvasBox'),
     canvas: document.getElementById('replayCanvas'),
+    resizeHandle: document.getElementById('replayResizeHandle'),
     legendCenter: document.getElementById('replayLegendCenter'),
     legendOsu: document.getElementById('replayLegendOsu'),
 
@@ -101,6 +123,12 @@
     timeCurrent: document.getElementById('replayTimeCurrent'),
     scrubber: document.getElementById('replayScrubber'),
     timeTotal: document.getElementById('replayTimeTotal'),
+
+    audioControls: document.getElementById('replayAudioControls'),
+    audioMuteBtn: document.getElementById('replayAudioMuteBtn'),
+    volumeSlider: document.getElementById('replayVolumeSlider'),
+    volumeVal: document.getElementById('replayVolumeVal'),
+
     speedGroup: document.getElementById('replaySpeedGroup'),
 
     peakJumpBadge: document.getElementById('replayPeakJumpBadge'),
@@ -146,17 +174,36 @@
   /* ========================================================================
      Preferences Persistence
      ======================================================================== */
+  function clampNum(val, min, max, fallback) {
+    const n = Number(val);
+    if (!Number.isFinite(n)) return fallback;
+    return Math.min(max, Math.max(min, Math.round(n)));
+  }
+
   function loadReplayPrefs() {
-    const fallback = { scrollDir: 'down', scrollSpeed: 560 };
+    const fallback = {
+      scrollDir: 'down',
+      scrollSpeed: 560,
+      skin: 'bar', // 'bar' | 'circle'
+      bgDim: 80,
+      audioVolume: 50,
+      audioMuted: false,
+      canvasHeight: 360,
+    };
     try {
-      const raw = localStorage.getItem(REPLAY_STORAGE_KEY);
+      const raw =
+        localStorage.getItem(REPLAY_STORAGE_KEY) ||
+        localStorage.getItem('pelab_pengukuran_replay_prefs_v1');
       if (!raw) return fallback;
       const p = JSON.parse(raw);
       return {
         scrollDir: p.scrollDir === 'up' ? 'up' : 'down',
-        scrollSpeed: Number.isFinite(Number(p.scrollSpeed))
-          ? Math.min(1100, Math.max(250, Math.round(Number(p.scrollSpeed))))
-          : fallback.scrollSpeed,
+        scrollSpeed: clampNum(p.scrollSpeed, 250, 1100, fallback.scrollSpeed),
+        skin: p.skin === 'circle' ? 'circle' : 'bar',
+        bgDim: clampNum(p.bgDim, 0, 100, fallback.bgDim),
+        audioVolume: clampNum(p.audioVolume, 0, 100, fallback.audioVolume),
+        audioMuted: Boolean(p.audioMuted),
+        canvasHeight: clampNum(p.canvasHeight, MIN_CANVAS_HEIGHT, MAX_CANVAS_HEIGHT, fallback.canvasHeight),
       };
     } catch {
       return fallback;
@@ -172,7 +219,97 @@
   }
 
   /* ========================================================================
-     Binary .osr Parser + LZMA Decompression (100% Client-Side)
+     Pure-JS RFC 1321 MD5 (For Exact .osr beatmapMd5 Auto-Matching in .osz)
+     ======================================================================== */
+  const MD5_S = [
+    7, 12, 17, 22, 7, 12, 17, 22, 7, 12, 17, 22, 7, 12, 17, 22,
+    5, 9, 14, 20, 5, 9, 14, 20, 5, 9, 14, 20, 5, 9, 14, 20,
+    4, 11, 16, 23, 4, 11, 16, 23, 4, 11, 16, 23, 4, 11, 16, 23,
+    6, 10, 15, 21, 6, 10, 15, 21, 6, 10, 15, 21, 6, 10, 15, 21,
+  ];
+  const MD5_K = new Uint32Array(64);
+  for (let i = 0; i < 64; i++) {
+    MD5_K[i] = Math.floor(Math.abs(Math.sin(i + 1)) * 0x100000000) >>> 0;
+  }
+
+  function computeMd5Hex(bytes) {
+    const len = bytes.length;
+    const bitLenLo = (len << 3) >>> 0;
+    const bitLenHi = (len >>> 29) >>> 0;
+
+    const paddedLen = (((len + 8) >>> 6) + 1) << 6;
+    const buf = new Uint8Array(paddedLen);
+    buf.set(bytes);
+    buf[len] = 0x80;
+
+    const dv = new DataView(buf.buffer);
+    dv.setUint32(paddedLen - 8, bitLenLo, true);
+    dv.setUint32(paddedLen - 4, bitLenHi, true);
+
+    let a0 = 0x67452301 >>> 0;
+    let b0 = 0xefcdab89 >>> 0;
+    let c0 = 0x98badcfe >>> 0;
+    let d0 = 0x10325476 >>> 0;
+
+    const M = new Uint32Array(16);
+
+    for (let offset = 0; offset < paddedLen; offset += 64) {
+      for (let j = 0; j < 16; j++) {
+        M[j] = dv.getUint32(offset + j * 4, true);
+      }
+
+      let A = a0;
+      let B = b0;
+      let C = c0;
+      let D = d0;
+
+      for (let i = 0; i < 64; i++) {
+        let F;
+        let g;
+        if (i < 16) {
+          F = (B & C) | (~B & D);
+          g = i;
+        } else if (i < 32) {
+          F = (D & B) | (~D & C);
+          g = (5 * i + 1) & 15;
+        } else if (i < 48) {
+          F = B ^ C ^ D;
+          g = (3 * i + 5) & 15;
+        } else {
+          F = C ^ (B | ~D);
+          g = (7 * i) & 15;
+        }
+
+        const sum = (A + F + MD5_K[i] + M[g]) >>> 0;
+        const rot = ((sum << MD5_S[i]) | (sum >>> (32 - MD5_S[i]))) >>> 0;
+        A = D;
+        D = C;
+        C = B;
+        B = (B + rot) >>> 0;
+      }
+
+      a0 = (a0 + A) >>> 0;
+      b0 = (b0 + B) >>> 0;
+      c0 = (c0 + C) >>> 0;
+      d0 = (d0 + D) >>> 0;
+    }
+
+    const out = new Uint8Array(16);
+    const outDv = new DataView(out.buffer);
+    outDv.setUint32(0, a0, true);
+    outDv.setUint32(4, b0, true);
+    outDv.setUint32(8, c0, true);
+    outDv.setUint32(12, d0, true);
+
+    let hex = '';
+    for (let i = 0; i < 16; i++) {
+      hex += out[i].toString(16).padStart(2, '0');
+    }
+    return hex;
+  }
+
+  /* ========================================================================
+     Binary .osr Parser + LZMA Decompression
      ======================================================================== */
   function createBinaryReader(arrayBuffer) {
     const view = new DataView(arrayBuffer);
@@ -286,11 +423,8 @@
   function decodeMods(modsMask) {
     const names = [];
     for (const [bit, label] of MOD_FLAGS) {
-      if ((modsMask & bit) !== 0) {
-        names.push(label);
-      }
+      if ((modsMask & bit) !== 0) names.push(label);
     }
-    // NC implies DT, PF implies SD — keep clean display
     const cleaned = names.filter((m) => {
       if (m === 'DT' && names.includes('NC')) return false;
       if (m === 'SD' && names.includes('PF')) return false;
@@ -319,23 +453,23 @@
     }
 
     const version = r.readUInt32();
-    const beatmapMd5 = r.readOsuString();
+    const beatmapMd5 = r.readOsuString().toLowerCase();
     const playerName = r.readOsuString() || 'Unknown Player';
     const replayMd5 = r.readOsuString();
 
     const n300 = r.readUInt16();
     const n100 = r.readUInt16();
     const n50 = r.readUInt16();
-    const nGeki = r.readUInt16(); // MAX / 300g
-    const nKatu = r.readUInt16(); // 200
+    const nGeki = r.readUInt16();
+    const nKatu = r.readUInt16();
     const nMiss = r.readUInt16();
 
     const score = r.readUInt32();
     const maxCombo = r.readUInt16();
     const perfect = r.readByte() === 1;
     const mods = r.readUInt32();
-    /* lifebar */ r.readOsuString();
-    /* timestamp (int64 Windows ticks) */ r.skip(8);
+    r.readOsuString(); // lifebar
+    r.skip(8); // timestamp int64
 
     const lzmaLen = r.readUInt32();
     if (lzmaLen === 0) {
@@ -350,15 +484,12 @@
       throw new Error('Tidak ditemukan frame input osu!mania pada replay ini.');
     }
 
-    // Detect highest key bit used in the stream
     let highestBit = -1;
     for (let i = 0; i < frames.length; i++) {
       const m = frames[i].mask;
       if (m <= 0) continue;
       for (let b = 0; b < 10; b++) {
-        if ((m & (1 << b)) !== 0 && b > highestBit) {
-          highestBit = b;
-        }
+        if ((m & (1 << b)) !== 0 && b > highestBit) highestBit = b;
       }
     }
 
@@ -408,13 +539,10 @@
       const y = parseFloat(cols[2]);
 
       if (!Number.isFinite(w) || !Number.isFinite(x)) continue;
-
-      // Skip osu! RNG seed trailer frame (-12345|0|0|seed)
       if (w === -12345) continue;
 
       currentTime += w;
 
-      // Skip osu! stable initial cursor sentinel frame (0|256|-500|0)
       if (i < 3 && (y === -500 || (w === 0 && x === 256 && y < 0))) {
         continue;
       }
@@ -427,14 +555,15 @@
   }
 
   /* ========================================================================
-     Beatmap .osu Parser (Optional Overlay & Error Analysis)
+     Beatmap .osu & Archive .osz Parser (JSZip + Audio & Background Extract)
      ======================================================================== */
-  async function parseOsuFile(file) {
-    const text = await file.text();
+  function parseOsuText(text, fileName) {
     const lines = text.split(/\r?\n/);
 
     let section = '';
     const meta = { title: '', artist: '', version: '', creator: '' };
+    let audioFilename = '';
+    let bgFilename = '';
     let circleSize = 4;
     let od = 8;
     const rawHitObjects = [];
@@ -448,7 +577,13 @@
         continue;
       }
 
-      if (section === 'Metadata') {
+      if (section === 'General') {
+        const sep = line.indexOf(':');
+        if (sep === -1) continue;
+        const k = line.slice(0, sep).trim();
+        const v = line.slice(sep + 1).trim();
+        if (k === 'AudioFilename') audioFilename = v;
+      } else if (section === 'Metadata') {
         const sep = line.indexOf(':');
         if (sep === -1) continue;
         const k = line.slice(0, sep).trim();
@@ -464,6 +599,13 @@
         const v = parseFloat(line.slice(sep + 1).trim());
         if (k === 'CircleSize' && Number.isFinite(v)) circleSize = Math.round(v);
         else if (k === 'OverallDifficulty' && Number.isFinite(v)) od = v;
+      } else if (section === 'Events') {
+        if (!bgFilename) {
+          const match = line.match(/^0\s*,\s*0\s*,\s*"?([^",\r\n]+)"?/);
+          if (match && /\.(jpe?g|png|webp|bmp)$/i.test(match[1].trim())) {
+            bgFilename = match[1].trim();
+          }
+        }
       } else if (section === 'HitObjects') {
         const parts = line.split(',');
         if (parts.length < 5) continue;
@@ -486,20 +628,241 @@
     }
 
     if (rawHitObjects.length === 0) {
-      throw new Error('Tidak ditemukan [HitObjects] valid pada file .osu ini.');
+      throw new Error(`Tidak ditemukan [HitObjects] valid pada file ${fileName}.`);
     }
 
     const keyCount = Math.min(8, Math.max(4, circleSize));
     return {
-      fileName: file.name,
-      title: meta.title || file.name.replace(/\.osu$/i, ''),
+      fileName,
+      title: meta.title || fileName.replace(/\.osu$/i, ''),
       artist: meta.artist,
       version: meta.version,
       creator: meta.creator,
+      audioFilename,
+      bgFilename,
       keyCount,
       od,
       rawHitObjects,
     };
+  }
+
+  async function parseSingleOsuFile(file) {
+    const rawBytes = new Uint8Array(await file.arrayBuffer());
+    const text = new TextDecoder('utf-8').decode(rawBytes);
+    const osuData = parseOsuText(text, file.name);
+    osuData.md5 = computeMd5Hex(rawBytes);
+    return osuData;
+  }
+
+  async function parseOszArchive(file) {
+    if (typeof window.JSZip !== 'function') {
+      throw new Error(
+        'Library JSZip belum termuat (cek koneksi internet CDN jsDelivr atau refresh halaman).'
+      );
+    }
+
+    const zip = await window.JSZip.loadAsync(file);
+    const osuEntries = [];
+    zip.forEach((relPath, entry) => {
+      if (!entry.dir && relPath.toLowerCase().endsWith('.osu')) {
+        osuEntries.push({ relPath, entry });
+      }
+    });
+
+    if (osuEntries.length === 0) {
+      throw new Error('Tidak ditemukan file .osu di dalam arsip .osz ini.');
+    }
+
+    const decoder = new TextDecoder('utf-8');
+    const difficulties = [];
+
+    for (const item of osuEntries) {
+      try {
+        const rawBytes = await item.entry.async('uint8array');
+        const md5 = computeMd5Hex(rawBytes);
+        const text = decoder.decode(rawBytes);
+        const osuData = parseOsuText(text, item.relPath);
+        osuData.md5 = md5;
+        difficulties.push({ path: item.relPath, md5, osuData });
+      } catch {
+        // Skip invalid or non-playable .osu files inside archive
+      }
+    }
+
+    if (difficulties.length === 0) {
+      throw new Error('Semua file .osu di dalam .osz gagal dibaca atau kosong.');
+    }
+
+    // Sort difficulties nicely by keyCount then version name
+    difficulties.sort(
+      (a, b) =>
+        a.osuData.keyCount - b.osuData.keyCount ||
+        (a.osuData.version || a.path).localeCompare(b.osuData.version || b.path)
+    );
+
+    return {
+      zip,
+      fileName: file.name,
+      difficulties,
+    };
+  }
+
+  function findZipEntry(zip, targetFilename) {
+    if (!zip || !targetFilename) return null;
+    const normalized = targetFilename.replace(/\\/g, '/').trim().toLowerCase();
+    const baseName = normalized.split('/').pop();
+
+    let exact = null;
+    let baseMatch = null;
+    zip.forEach((relPath, entry) => {
+      if (entry.dir) return;
+      const p = relPath.replace(/\\/g, '/').toLowerCase();
+      if (p === normalized) exact = entry;
+      else if (!baseMatch && p.split('/').pop() === baseName) baseMatch = entry;
+    });
+
+    return exact || baseMatch;
+  }
+
+  function revokeMediaAssets() {
+    if (replayAudio) {
+      replayAudio.pause();
+      replayAudio.removeAttribute('src');
+      replayAudio.load();
+      replayAudio = null;
+    }
+    if (audioObjectUrl) {
+      URL.revokeObjectURL(audioObjectUrl);
+      audioObjectUrl = null;
+    }
+    if (bgObjectUrl) {
+      URL.revokeObjectURL(bgObjectUrl);
+      bgObjectUrl = null;
+    }
+    bgImage = null;
+    el.audioControls.classList.add('hidden');
+    el.bgDimWrap.classList.add('hidden');
+  }
+
+  async function loadOszMediaForDifficulty(osuData) {
+    revokeMediaAssets();
+    if (!oszContext || !osuData) return;
+
+    // 1. Extract & wire AudioFilename
+    if (osuData.audioFilename) {
+      const audioEntry = findZipEntry(oszContext.zip, osuData.audioFilename);
+      if (audioEntry) {
+        try {
+          const blob = await audioEntry.async('blob');
+          audioObjectUrl = URL.createObjectURL(blob);
+          const audio = new Audio();
+          audio.src = audioObjectUrl;
+          audio.preload = 'auto';
+          if ('preservesPitch' in audio) audio.preservesPitch = true;
+          audio.volume = prefs.audioVolume / 100;
+          audio.muted = prefs.audioMuted;
+          replayAudio = audio;
+          el.audioControls.classList.remove('hidden');
+          syncAudioControlsUi();
+        } catch {
+          // Audio failed to decode — viewer still works cleanly without audio
+        }
+      }
+    }
+
+    // 2. Extract & load Background Image from [Events]
+    if (osuData.bgFilename) {
+      const bgEntry = findZipEntry(oszContext.zip, osuData.bgFilename);
+      if (bgEntry) {
+        try {
+          const blob = await bgEntry.async('blob');
+          bgObjectUrl = URL.createObjectURL(blob);
+          const img = new Image();
+          img.onload = () => {
+            bgImage = img;
+            el.bgDimWrap.classList.remove('hidden');
+            drawReplayCanvas();
+          };
+          img.src = bgObjectUrl;
+        } catch {
+          // Ignore invalid image files
+        }
+      }
+    }
+  }
+
+  function pickBestOszDifficultyIndex() {
+    if (!oszContext || !oszContext.difficulties.length) {
+      return { index: -1, matchType: '' };
+    }
+    const diffs = oszContext.difficulties;
+
+    if (parsedOsr) {
+      // Priority 1: Exact beatmap MD5 hash match
+      if (parsedOsr.beatmapMd5) {
+        const md5Idx = diffs.findIndex((d) => d.md5 === parsedOsr.beatmapMd5);
+        if (md5Idx !== -1) return { index: md5Idx, matchType: 'md5' };
+      }
+
+      // Priority 2: Difficulty name hint inside .osr filename + keyCount
+      const lowerOsrName = parsedOsr.fileName.toLowerCase();
+      const nameIdx = diffs.findIndex(
+        (d) =>
+          d.osuData.version &&
+          d.osuData.version.length >= 2 &&
+          lowerOsrName.includes(d.osuData.version.toLowerCase())
+      );
+      if (nameIdx !== -1) return { index: nameIdx, matchType: 'name' };
+
+      // Priority 3: Key count match
+      const keyIdx = diffs.findIndex((d) => d.osuData.keyCount === parsedOsr.rawKeyCount);
+      if (keyIdx !== -1) return { index: keyIdx, matchType: 'keys' };
+    }
+
+    return { index: 0, matchType: 'default' };
+  }
+
+  async function activateOszDifficulty(index, matchType = 'manual', resetPos = false) {
+    if (!oszContext || index < 0 || index >= oszContext.difficulties.length) return;
+    selectedDiffIndex = index;
+    diffMatchType = matchType;
+    parsedOsu = oszContext.difficulties[index].osuData;
+
+    renderDifficultySelector();
+    await loadOszMediaForDifficulty(parsedOsu);
+
+    if (parsedOsr) {
+      renderAllReplayViews(resetPos);
+    }
+  }
+
+  function renderDifficultySelector() {
+    if (!oszContext || !oszContext.difficulties.length) {
+      el.diffRow.classList.add('hidden');
+      return;
+    }
+
+    el.diffRow.classList.remove('hidden');
+    el.diffSelect.innerHTML = oszContext.difficulties
+      .map((d, idx) => {
+        const label = `[${d.osuData.keyCount}K] ${d.osuData.version || d.path} (${d.osuData.rawHitObjects.length} notes)`;
+        const sel = idx === selectedDiffIndex ? ' selected' : '';
+        return `<option value="${idx}"${sel}>${escapeHtml(label)}</option>`;
+      })
+      .join('');
+
+    if (diffMatchType === 'md5') {
+      el.diffMatchBadge.textContent = 'MD5 Match';
+      el.diffMatchBadge.classList.remove('hidden');
+    } else if (diffMatchType === 'name') {
+      el.diffMatchBadge.textContent = 'Name Match';
+      el.diffMatchBadge.classList.remove('hidden');
+    } else if (diffMatchType === 'keys') {
+      el.diffMatchBadge.textContent = 'Key Match';
+      el.diffMatchBadge.classList.remove('hidden');
+    } else {
+      el.diffMatchBadge.classList.add('hidden');
+    }
   }
 
   /* ========================================================================
@@ -557,7 +920,6 @@
       prevMask = mask;
     }
 
-    // Close any keys still held at end of stream
     for (let lane = 0; lane < keyCount; lane++) {
       if (activeStart[lane] !== null) {
         const startTime = activeStart[lane];
@@ -584,9 +946,7 @@
       .map((obj) => {
         let lane = Math.floor((obj.x * keyCount) / 512);
         lane = Math.max(0, Math.min(keyCount - 1, lane));
-        if (isMirror) {
-          lane = keyCount - 1 - lane;
-        }
+        if (isMirror) lane = keyCount - 1 - lane;
         return {
           lane,
           hand: getHandForLane(lane, keyCount),
@@ -610,7 +970,6 @@
     let matchedLnCount = 0;
     let droppedLnCount = 0;
 
-    // Group indices per lane for O(N) greedy matching
     for (let lane = 0; lane < keyCount; lane++) {
       const laneNotes = notes.filter((n) => n.lane === lane);
       const laneInputs = inputs.filter((inp) => inp.lane === lane);
@@ -713,7 +1072,6 @@
       ? buildBeatmapNotes(parsedOsu, activeKeyCount, parsedOsr.isMirror)
       : null;
 
-    // Song time bounds
     const allStartTimes = inputs.map((i) => i.startTime);
     const allEndTimes = inputs.map((i) => i.endTime);
     if (notes && notes.length) {
@@ -724,7 +1082,6 @@
     const firstMs = allStartTimes.length ? Math.max(0, Math.min(...allStartTimes)) : 0;
     const lastMs = allEndTimes.length ? Math.max(...allEndTimes) : 1000;
 
-    // Rate multiplier for real-world KPS display if DT / HT
     const timeRate = parsedOsr.isDt ? 1.5 : parsedOsr.isHt ? 0.75 : 1.0;
     const activeSpanSec = Math.max(0.5, (lastMs - firstMs) / 1000 / timeRate);
 
@@ -743,7 +1100,6 @@
       keyHolds[inp.lane].push(inp.holdMs);
     }
 
-    // Build 1-second KPS timeline buckets across the map (for clickable chart & peak KPS)
     const startSec = Math.floor(firstMs / 1000);
     const endSec = Math.max(startSec + 1, Math.ceil(lastMs / 1000));
     const bucketCount = endSec - startSec;
@@ -759,7 +1115,6 @@
       else if (inputs[i].hand === 'right') rightBuckets[idx] += 1;
     }
 
-    // Scale bucket counts by timeRate so DT/HT shows real-world KPS while labels keep song time
     const timelineLabels = [];
     const timelineSecondsMs = [];
     const timelineLeftKps = [];
@@ -792,7 +1147,6 @@
     const leftPct = lrTotal > 0 ? (leftInputs.length / lrTotal) * 100 : 50;
     const rightPct = lrTotal > 0 ? 100 - leftPct : 50;
 
-    // Optional .osu matching
     let matchStats = null;
     if (notes && notes.length > 0) {
       matchStats = matchInputsToBeatmap(inputs, notes, activeKeyCount);
@@ -920,7 +1274,7 @@
         tone: 'balanced',
         badge: 'Balance Solid',
         title: 'Distribusi tap & hold time kiri-kanan seimbang!',
-        desc: `Balance ${leftPct.toFixed(1)}% L / ${rightPct.toFixed(1)}% R. Masukkan file .osu opsional untuk melihat Hit Error, LN Release Error, dan UR per tangan.`,
+        desc: `Balance ${leftPct.toFixed(1)}% L / ${rightPct.toFixed(1)}% R. Upload file .osu / .osz opsional untuk melihat Hit Error, LN Release Error, dan UR per tangan.`,
       };
     }
 
@@ -929,19 +1283,28 @@
       tone: leftPct > rightPct ? 'left' : 'right',
       badge: 'Dominansi Terdeteksi',
       title: `${dominant} memproses beban tap lebih banyak (${leftPct.toFixed(1)}% L / ${rightPct.toFixed(1)}% R)`,
-      desc: `Avg Hold ${leftAvgHold !== null ? leftAvgHold.toFixed(1) : '—'}ms L vs ${rightAvgHold !== null ? rightAvgHold.toFixed(1) : '—'}ms R. Tambahkan file .osu untuk analisis Hit Error & UR.`,
+      desc: `Avg Hold ${leftAvgHold !== null ? leftAvgHold.toFixed(1) : '—'}ms L vs ${rightAvgHold !== null ? rightAvgHold.toFixed(1) : '—'}ms R. Tambahkan file .osu / .osz untuk analisis Hit Error & UR.`,
     };
   }
 
   /* ========================================================================
-     Interactive Replay Viewer Canvas (Downscroll / Upscroll + Overlay)
+     Interactive Replay Viewer Canvas
+     - Background Image (Cover) + BG Dim
+     - Bar & Circle Skins
+     - Clear Distinction: Tap Note vs Short LN (Min Visual Body + Rails + Tail Cap)
+     - High-Contrast .osr Overlay with Sharp Press & Release Ticks
      ======================================================================== */
   function getThemeColors() {
     const s = getComputedStyle(document.documentElement);
+    const isLight = document.documentElement.getAttribute('data-theme') === 'light';
     return {
       left: s.getPropertyValue('--left-color').trim() || '#06b6d4',
       right: s.getPropertyValue('--right-color').trim() || '#a855f7',
       center: s.getPropertyValue('--center-color').trim() || '#f59e0b',
+      // High-contrast vivid colors for .osr player input overlay
+      inputLeft: isLight ? '#0284c7' : '#00e5ff',
+      inputRight: isLight ? '#a21caf' : '#e040fb',
+      inputCenter: isLight ? '#d97706' : '#fbbf24',
       ok: s.getPropertyValue('--ok-color').trim() || '#10b981',
       warn: s.getPropertyValue('--warn-color').trim() || '#f59e0b',
       danger: s.getPropertyValue('--danger-color').trim() || '#ef4444',
@@ -951,11 +1314,16 @@
       surface: s.getPropertyValue('--surface').trim() || '#121620',
       stageBg: s.getPropertyValue('--stage-bg').trim() || '#0a0d14',
       judgmentLine: s.getPropertyValue('--judgment-line').trim() || 'rgba(238,242,247,0.55)',
-      isLight: document.documentElement.getAttribute('data-theme') === 'light',
+      isLight,
     };
   }
 
-  function getHandColor(hand, colors) {
+  function getHandColor(hand, colors, highContrast = false) {
+    if (highContrast) {
+      if (hand === 'left') return colors.inputLeft;
+      if (hand === 'right') return colors.inputRight;
+      return colors.inputCenter;
+    }
     if (hand === 'left') return colors.left;
     if (hand === 'right') return colors.right;
     return colors.center;
@@ -996,6 +1364,40 @@
     return lo;
   }
 
+  function drawBackgroundCover(ctx, width, height) {
+    if (!bgImage || !bgImage.complete || !bgImage.naturalWidth) return false;
+
+    const imgRatio = bgImage.naturalWidth / bgImage.naturalHeight;
+    const canvasRatio = width / height;
+    let drawW;
+    let drawH;
+    let drawX;
+    let drawY;
+
+    if (canvasRatio > imgRatio) {
+      drawW = width;
+      drawH = width / imgRatio;
+      drawX = 0;
+      drawY = (height - drawH) / 2;
+    } else {
+      drawH = height;
+      drawW = height * imgRatio;
+      drawX = (width - drawW) / 2;
+      drawY = 0;
+    }
+
+    ctx.drawImage(bgImage, drawX, drawY, drawW, drawH);
+
+    // Apply BG Dim overlay (0% to 100%)
+    const dimAlpha = Math.max(0, Math.min(1, prefs.bgDim / 100));
+    if (dimAlpha > 0) {
+      ctx.fillStyle = `rgba(6, 9, 15, ${dimAlpha.toFixed(2)})`;
+      ctx.fillRect(0, 0, width, height);
+    }
+
+    return true;
+  }
+
   function drawReplayCanvas() {
     if (!analysis || !el.canvas) return;
     const canvas = el.canvas;
@@ -1003,12 +1405,14 @@
     if (!parent) return;
 
     const width = parent.clientWidth || 640;
-    const height = parent.clientHeight || 340;
+    const height = parent.clientHeight || prefs.canvasHeight;
     const dpr = window.devicePixelRatio || 1;
 
-    if (canvas.width !== Math.round(width * dpr) || canvas.height !== Math.round(height * dpr)) {
-      canvas.width = Math.round(width * dpr);
-      canvas.height = Math.round(height * dpr);
+    const targetW = Math.round(width * dpr);
+    const targetH = Math.round(height * dpr);
+    if (canvas.width !== targetW || canvas.height !== targetH) {
+      canvas.width = targetW;
+      canvas.height = targetH;
     }
 
     const ctx = canvas.getContext('2d');
@@ -1017,91 +1421,122 @@
     ctx.clearRect(0, 0, width, height);
 
     const colors = getThemeColors();
+    const hasBg = drawBackgroundCover(ctx, width, height);
+    // When background image is visible, use dark-friendly neutral strokes inside the playfield
+    const darkPlayfield = hasBg || !colors.isLight;
+
     const keyCount = analysis.keyCount;
     const isDown = prefs.scrollDir === 'down';
+    const isCircle = prefs.skin === 'circle';
     const scrollPx = prefs.scrollSpeed;
 
     // Centered playfield columns
-    const maxLaneW = 74;
+    const maxLaneW = 76;
     const laneGap = 6;
-    const laneW = Math.min(maxLaneW, Math.floor((width - 40 - laneGap * (keyCount - 1)) / keyCount));
+    const laneW = Math.min(maxLaneW, Math.floor((width - 44 - laneGap * (keyCount - 1)) / keyCount));
     const totalW = laneW * keyCount + laneGap * (keyCount - 1);
     const startX = Math.floor((width - totalW) / 2);
+    const circleRadius = Math.max(10, Math.min(laneW * 0.37, 21));
 
-    const judgmentY = isDown ? height - 42 : 42;
+    const judgmentOffset = isCircle ? Math.max(46, circleRadius + 24) : 42;
+    const judgmentY = isDown ? height - judgmentOffset : judgmentOffset;
     const timeToY = (targetMs) => {
       const dtSec = (targetMs - playbackTimeMs) / 1000;
       return isDown ? judgmentY - dtSec * scrollPx : judgmentY + dtSec * scrollPx;
     };
 
-    // Visible time range
-    const aheadPx = isDown ? judgmentY + 40 : height - judgmentY + 40;
-    const behindPx = isDown ? height - judgmentY + 40 : judgmentY + 40;
+    const aheadPx = isDown ? judgmentY + 50 : height - judgmentY + 50;
+    const behindPx = isDown ? height - judgmentY + 50 : judgmentY + 50;
     const aheadMs = (aheadPx / scrollPx) * 1000 + 250;
     const behindMs = (behindPx / scrollPx) * 1000 + 250;
     const windowMinMs = playbackTimeMs - behindMs;
     const windowMaxMs = playbackTimeMs + aheadMs;
 
-    // Determine currently held lanes at playbackTimeMs
+    // Currently pressed lanes at playbackTimeMs
     const currentlyPressed = new Uint8Array(keyCount);
-    const inpCheckStart = Math.max(0, findFirstIndex(analysis.inputs, 'startTime', playbackTimeMs - 5000));
+    const inpCheckStart = Math.max(
+      0,
+      findFirstIndex(analysis.inputs, 'startTime', playbackTimeMs - 6000)
+    );
     for (let i = inpCheckStart; i < analysis.inputs.length; i++) {
       const inp = analysis.inputs[i];
       if (inp.startTime > playbackTimeMs) break;
-      if (inp.endTime >= playbackTimeMs) {
-        currentlyPressed[inp.lane] = 1;
-      }
+      if (inp.endTime >= playbackTimeMs) currentlyPressed[inp.lane] = 1;
     }
 
-    // 1. Lane Backgrounds & Receptor Columns
+    // Playfield subtle backing when BG image is active so lanes stay crisp
+    if (hasBg) {
+      ctx.fillStyle = 'rgba(8, 11, 18, 0.48)';
+      ctx.fillRect(startX - 8, 0, totalW + 16, height);
+    }
+
+    // 1. Lane Columns
     for (let lane = 0; lane < keyCount; lane++) {
       const lx = startX + lane * (laneW + laneGap);
       const hand = getHandForLane(lane, keyCount);
-      const colColor = getHandColor(hand, colors);
+      const colColor = getHandColor(hand, colors, true);
       const active = currentlyPressed[lane] === 1;
 
-      ctx.fillStyle = active ? hexToRgba(colColor, 0.13) : hexToRgba(colors.tick, 0.035);
+      ctx.fillStyle = active
+        ? hexToRgba(colColor, 0.16)
+        : darkPlayfield
+          ? 'rgba(255, 255, 255, 0.025)'
+          : 'rgba(15, 23, 42, 0.03)';
       ctx.fillRect(lx, 0, laneW, height);
 
-      ctx.strokeStyle = colors.grid;
+      ctx.strokeStyle = darkPlayfield ? 'rgba(255, 255, 255, 0.08)' : colors.grid;
       ctx.lineWidth = 1;
       ctx.strokeRect(lx + 0.5, 0, laneW - 1, height);
     }
 
-    // 2. Judgment Line & Receptors
-    ctx.strokeStyle = colors.judgmentLine;
+    // 2. Judgment Line & Receptors (Adapts to Bar vs Circle skin)
+    ctx.strokeStyle = darkPlayfield ? 'rgba(241, 245, 249, 0.5)' : colors.judgmentLine;
     ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.moveTo(startX - 4, judgmentY);
-    ctx.lineTo(startX + totalW + 4, judgmentY);
+    ctx.moveTo(startX - 6, judgmentY);
+    ctx.lineTo(startX + totalW + 6, judgmentY);
     ctx.stroke();
 
     for (let lane = 0; lane < keyCount; lane++) {
       const lx = startX + lane * (laneW + laneGap);
+      const cx = lx + laneW / 2;
       const hand = getHandForLane(lane, keyCount);
-      const colColor = getHandColor(hand, colors);
+      const colColor = getHandColor(hand, colors, true);
       const active = currentlyPressed[lane] === 1;
 
-      drawRoundedRect(ctx, lx + 4, judgmentY - 7, laneW - 8, 14, 4);
-      ctx.fillStyle = active ? hexToRgba(colColor, 0.85) : hexToRgba(colColor, 0.14);
-      ctx.fill();
-      ctx.strokeStyle = active ? '#ffffff' : hexToRgba(colColor, 0.65);
-      ctx.lineWidth = 1.5;
-      ctx.stroke();
+      if (isCircle) {
+        ctx.beginPath();
+        ctx.arc(cx, judgmentY, circleRadius, 0, Math.PI * 2);
+        ctx.fillStyle = active ? hexToRgba(colColor, 0.35) : 'rgba(148, 163, 184, 0.08)';
+        ctx.fill();
+        ctx.strokeStyle = active ? colColor : darkPlayfield ? 'rgba(226, 232, 240, 0.48)' : 'rgba(51, 65, 85, 0.45)';
+        ctx.lineWidth = active ? 2.5 : 1.6;
+        ctx.stroke();
+      } else {
+        drawRoundedRect(ctx, lx + 4, judgmentY - 7, laneW - 8, 14, 4);
+        ctx.fillStyle = active ? hexToRgba(colColor, 0.85) : hexToRgba(colColor, 0.14);
+        ctx.fill();
+        ctx.strokeStyle = active ? '#ffffff' : hexToRgba(colColor, 0.65);
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+      }
 
-      // Lane label near edge
+      // Column label
       ctx.font = '600 10px "JetBrains Mono", monospace';
       ctx.textAlign = 'center';
-      ctx.fillStyle = colors.tick;
-      const labelY = isDown ? height - 12 : 16;
-      ctx.fillText(`K${lane + 1}`, lx + laneW / 2, labelY);
+      ctx.fillStyle = darkPlayfield ? 'rgba(203, 213, 225, 0.72)' : colors.tick;
+      const labelY = isDown ? height - 10 : 15;
+      ctx.fillText(`K${lane + 1}`, cx, labelY);
     }
 
-    // 3. Layer 1: Original Beatmap Notes & LNs (from .osu, if provided)
+    // 3. Layer 1: Original Beatmap Notes & LNs (.osu) — Calm Neutral Palette
     if (analysis.notes && analysis.notes.length > 0) {
-      const noteFill = colors.isLight ? 'rgba(71, 85, 105, 0.28)' : 'rgba(226, 232, 240, 0.32)';
-      const noteStroke = colors.isLight ? 'rgba(15, 23, 42, 0.65)' : 'rgba(226, 232, 240, 0.82)';
-      const bodyFill = colors.isLight ? 'rgba(71, 85, 105, 0.16)' : 'rgba(203, 213, 225, 0.18)';
+      const tapFill = darkPlayfield ? 'rgba(226, 232, 240, 0.56)' : 'rgba(71, 85, 105, 0.36)';
+      const tapStroke = darkPlayfield ? 'rgba(248, 250, 252, 0.88)' : 'rgba(15, 23, 42, 0.75)';
+      const lnHeadFill = darkPlayfield ? 'rgba(203, 213, 225, 0.52)' : 'rgba(71, 85, 105, 0.32)';
+      const lnBodyFill = darkPlayfield ? 'rgba(203, 213, 225, 0.17)' : 'rgba(71, 85, 105, 0.14)';
+      const lnRailStroke = darkPlayfield ? 'rgba(226, 232, 240, 0.58)' : 'rgba(30, 41, 59, 0.48)';
+      const lnTailFill = darkPlayfield ? 'rgba(241, 245, 249, 0.82)' : 'rgba(30, 41, 59, 0.65)';
 
       const startIdx = Math.max(0, findFirstIndex(analysis.notes, 'time', windowMinMs - 8000));
       for (let i = startIdx; i < analysis.notes.length; i++) {
@@ -1110,70 +1545,188 @@
         if (n.endTime < windowMinMs) continue;
 
         const lx = startX + n.lane * (laneW + laneGap);
+        const cx = lx + laneW / 2;
         const yHead = timeToY(n.time);
-        const nx = lx + 4;
-        const nw = laneW - 8;
 
-        if (n.isLn) {
-          const yTail = timeToY(n.endTime);
-          const topY = Math.min(yHead, yTail);
-          const botY = Math.max(yHead, yTail);
-          const bodyX = nx + 5;
-          const bodyW = Math.max(6, nw - 10);
+        if (isCircle) {
+          if (n.isLn) {
+            const rawTailY = timeToY(n.endTime);
+            const yTail = isDown
+              ? Math.min(rawTailY, yHead - MIN_LN_VISUAL_PX)
+              : Math.max(rawTailY, yHead + MIN_LN_VISUAL_PX);
 
-          // Beatmap LN body
-          ctx.fillStyle = bodyFill;
-          ctx.fillRect(bodyX, topY, bodyW, Math.max(2, botY - topY));
-          ctx.strokeStyle = noteStroke;
-          ctx.lineWidth = 1;
-          ctx.strokeRect(bodyX + 0.5, topY, bodyW - 1, Math.max(2, botY - topY));
+            const bodyW = circleRadius * 1.38;
+            const bodyHalf = bodyW / 2;
+            const bx = cx - bodyHalf;
+            const topY = Math.min(yHead, yTail);
+            const botY = Math.max(yHead, yTail);
 
-          // Beatmap LN tail marker
-          ctx.fillStyle = noteStroke;
-          ctx.fillRect(bodyX - 1, yTail - 2, bodyW + 2, 4);
+            // LN Body Pillar connecting smoothly from head center to rounded tail
+            ctx.fillStyle = lnBodyFill;
+            ctx.fillRect(bx, topY, bodyW, Math.max(2, botY - topY));
+
+            // Vertical Rails on left & right of LN body
+            ctx.strokeStyle = lnRailStroke;
+            ctx.lineWidth = 1.6;
+            ctx.beginPath();
+            ctx.moveTo(bx + 0.5, topY);
+            ctx.lineTo(bx + 0.5, botY);
+            ctx.moveTo(bx + bodyW - 0.5, topY);
+            ctx.lineTo(bx + bodyW - 0.5, botY);
+            ctx.stroke();
+
+            // Rounded Tail Cap
+            ctx.beginPath();
+            ctx.arc(cx, yTail, bodyHalf, isDown ? Math.PI : 0, isDown ? 0 : Math.PI, false);
+            ctx.closePath();
+            ctx.fillStyle = lnTailFill;
+            ctx.fill();
+            ctx.strokeStyle = tapStroke;
+            ctx.lineWidth = 1.3;
+            ctx.stroke();
+
+            // LN Head Circle (distinct with inner ring)
+            ctx.beginPath();
+            ctx.arc(cx, yHead, circleRadius, 0, Math.PI * 2);
+            ctx.fillStyle = lnHeadFill;
+            ctx.fill();
+            ctx.strokeStyle = tapStroke;
+            ctx.lineWidth = 1.8;
+            ctx.stroke();
+
+            ctx.beginPath();
+            ctx.arc(cx, yHead, circleRadius * 0.42, 0, Math.PI * 2);
+            ctx.strokeStyle = tapStroke;
+            ctx.lineWidth = 1.2;
+            ctx.stroke();
+          } else {
+            // Normal Tap Circle (solid clean disc without body/tail)
+            ctx.beginPath();
+            ctx.arc(cx, yHead, circleRadius, 0, Math.PI * 2);
+            ctx.fillStyle = tapFill;
+            ctx.fill();
+            ctx.strokeStyle = tapStroke;
+            ctx.lineWidth = 1.8;
+            ctx.stroke();
+          }
+        } else {
+          // BAR SKIN
+          const nx = lx + 4;
+          const nw = laneW - 8;
+
+          if (n.isLn) {
+            const rawTailY = timeToY(n.endTime);
+            const yTail = isDown
+              ? Math.min(rawTailY, yHead - MIN_LN_VISUAL_PX)
+              : Math.max(rawTailY, yHead + MIN_LN_VISUAL_PX);
+
+            const bodyX = nx + 5;
+            const bodyW = Math.max(8, nw - 10);
+            const topY = Math.min(yHead, yTail);
+            const botY = Math.max(yHead, yTail);
+
+            // LN Semi-transparent body
+            ctx.fillStyle = lnBodyFill;
+            ctx.fillRect(bodyX, topY, bodyW, Math.max(2, botY - topY));
+
+            // Crisp vertical rails
+            ctx.strokeStyle = lnRailStroke;
+            ctx.lineWidth = 1.7;
+            ctx.beginPath();
+            ctx.moveTo(bodyX + 0.5, topY);
+            ctx.lineTo(bodyX + 0.5, botY);
+            ctx.moveTo(bodyX + bodyW - 0.5, topY);
+            ctx.lineTo(bodyX + bodyW - 0.5, botY);
+            ctx.stroke();
+
+            // Bright rounded horizontal Tail Cap
+            drawRoundedRect(ctx, bodyX - 2, yTail - 3, bodyW + 4, 6, 3);
+            ctx.fillStyle = lnTailFill;
+            ctx.fill();
+
+            // Crisp LN Head Bar
+            drawRoundedRect(ctx, nx, yHead - 5.5, nw, 11, 3);
+            ctx.fillStyle = lnHeadFill;
+            ctx.fill();
+            ctx.strokeStyle = tapStroke;
+            ctx.lineWidth = 1.6;
+            ctx.stroke();
+          } else {
+            // Normal Tap Note Bar (solid, crisp, no tail)
+            drawRoundedRect(ctx, nx, yHead - 5.5, nw, 11, 3);
+            ctx.fillStyle = tapFill;
+            ctx.fill();
+            ctx.strokeStyle = tapStroke;
+            ctx.lineWidth = 1.7;
+            ctx.stroke();
+          }
         }
-
-        // Beatmap note head
-        drawRoundedRect(ctx, nx, yHead - 5, nw, 10, 3);
-        ctx.fillStyle = noteFill;
-        ctx.fill();
-        ctx.strokeStyle = noteStroke;
-        ctx.lineWidth = 1.4;
-        ctx.stroke();
       }
     }
 
-    // 4. Layer 2: Actual Player Inputs (from .osr, Cyan Left / Purple Right semi-transparent + crisp border)
-    const inputStartIdx = Math.max(0, findFirstIndex(analysis.inputs, 'startTime', windowMinMs - 8000));
+    // 4. Layer 2: Actual Player Input Overlay (.osr) — Ultra High Contrast + Sharp Press & Release Ticks
+    const inputStartIdx = Math.max(
+      0,
+      findFirstIndex(analysis.inputs, 'startTime', windowMinMs - 8000)
+    );
     for (let i = inputStartIdx; i < analysis.inputs.length; i++) {
       const inp = analysis.inputs[i];
       if (inp.startTime > windowMaxMs) break;
       if (inp.endTime < windowMinMs) continue;
 
       const lx = startX + inp.lane * (laneW + laneGap);
+      const cx = lx + laneW / 2;
       const yPress = timeToY(inp.startTime);
       const yRel = timeToY(inp.endTime);
 
       const topY = Math.min(yPress, yRel);
       const botY = Math.max(yPress, yRel);
-      const barH = Math.max(7, botY - topY);
+      const barH = Math.max(6, botY - topY);
 
-      const colColor = getHandColor(inp.hand, colors);
-      const px = lx + 7;
-      const pw = Math.max(10, laneW - 14);
+      const vividColor = getHandColor(inp.hand, colors, true);
+      const borderColor = inp.droppedLn ? colors.danger : vividColor;
 
-      drawRoundedRect(ctx, px, topY, pw, barH, 4);
-      ctx.fillStyle = hexToRgba(colColor, 0.44);
+      const px = isCircle ? cx - circleRadius * 0.62 : lx + 8;
+      const pw = isCircle ? circleRadius * 1.24 : Math.max(10, laneW - 16);
+
+      // Semi-transparent vivid input duration block with crisp border
+      drawRoundedRect(ctx, px, topY, pw, barH, 3);
+      ctx.fillStyle = hexToRgba(vividColor, 0.36);
       ctx.fill();
-      ctx.strokeStyle = inp.droppedLn ? colors.danger : colColor;
-      ctx.lineWidth = 1.8;
+      ctx.strokeStyle = borderColor;
+      ctx.lineWidth = 2;
       ctx.stroke();
 
-      // Sharp press-start cap so early/late alignment against beatmap head is crystal clear
-      ctx.fillStyle = colColor;
-      ctx.fillRect(px + 1, yPress - 2, pw - 2, 4);
+      // SHARP PRESS TICK (Start / KeyDown mark)
+      const pressSpan = pw + 8;
+      ctx.strokeStyle = vividColor;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(cx - pressSpan / 2, yPress);
+      ctx.lineTo(cx + pressSpan / 2, yPress);
+      ctx.stroke();
 
-      // Show tiny hit error badge right near judgment line when .osu is matched
+      // Bright center diamond/dot on exact KeyDown moment
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(cx, yPress, 2.8, 0, Math.PI * 2);
+      ctx.fill();
+
+      // SHARP RELEASE TICK (End / KeyUp mark)
+      const relSpan = pw + 5;
+      ctx.strokeStyle = inp.droppedLn ? colors.danger : '#ffffff';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(cx - relSpan / 2, yRel);
+      ctx.lineTo(cx + relSpan / 2, yRel);
+      ctx.stroke();
+
+      ctx.fillStyle = inp.droppedLn ? colors.danger : vividColor;
+      ctx.beginPath();
+      ctx.arc(cx, yRel, 2.2, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Compact live hit error readout near judgment line
       if (inp.hitError !== null && Math.abs(inp.startTime - playbackTimeMs) <= 220) {
         const errText = `${inp.hitError >= 0 ? '+' : ''}${Math.round(inp.hitError)}`;
         const errColor =
@@ -1185,23 +1738,25 @@
         ctx.font = '700 10px "JetBrains Mono", monospace';
         ctx.textAlign = 'center';
         ctx.fillStyle = errColor;
-        const textY = isDown ? judgmentY - 16 : judgmentY + 24;
-        ctx.fillText(errText, lx + laneW / 2, textY);
+        const textY = isDown ? judgmentY - (isCircle ? circleRadius + 10 : 16) : judgmentY + (isCircle ? circleRadius + 16 : 24);
+        ctx.fillText(errText, cx, textY);
       }
     }
 
-    // Edge fade mask on incoming side
-    const fadeH = 26;
-    const fadeGrad = isDown
-      ? ctx.createLinearGradient(0, 0, 0, fadeH)
-      : ctx.createLinearGradient(0, height, 0, height - fadeH);
-    fadeGrad.addColorStop(0, colors.stageBg);
-    fadeGrad.addColorStop(1, hexToRgba(colors.stageBg, 0));
-    ctx.fillStyle = fadeGrad;
-    ctx.fillRect(0, isDown ? 0 : height - fadeH, width, fadeH);
+    // Incoming edge soft fade when no BG image (keep BG crisp when BG is enabled)
+    if (!hasBg) {
+      const fadeH = 26;
+      const fadeGrad = isDown
+        ? ctx.createLinearGradient(0, 0, 0, fadeH)
+        : ctx.createLinearGradient(0, height, 0, height - fadeH);
+      fadeGrad.addColorStop(0, colors.stageBg);
+      fadeGrad.addColorStop(1, hexToRgba(colors.stageBg, 0));
+      ctx.fillStyle = fadeGrad;
+      ctx.fillRect(0, isDown ? 0 : height - fadeH, width, fadeH);
+    }
 
-    // Current time overlay pill in top-right corner of canvas
-    ctx.fillStyle = colors.tick;
+    // Current clock & speed readout top-right
+    ctx.fillStyle = darkPlayfield ? 'rgba(226, 232, 240, 0.78)' : colors.tick;
     ctx.font = '600 11px "JetBrains Mono", monospace';
     ctx.textAlign = 'right';
     ctx.fillText(
@@ -1214,8 +1769,50 @@
   }
 
   /* ========================================================================
-     Playback Loop & Transport Controls
+     Playback Loop, Audio Sync & Transport Controls
      ======================================================================== */
+  function getEffectiveRate() {
+    const modRate = parsedOsr && parsedOsr.isDt ? 1.5 : parsedOsr && parsedOsr.isHt ? 0.75 : 1.0;
+    return Math.min(4.0, Math.max(0.25, playbackRate * modRate));
+  }
+
+  function syncAudioControlsUi() {
+    el.volumeSlider.value = String(prefs.audioVolume);
+    el.volumeVal.textContent = prefs.audioMuted ? '0%' : `${prefs.audioVolume}%`;
+    el.audioMuteBtn.setAttribute('aria-pressed', String(prefs.audioMuted));
+    if (replayAudio) {
+      replayAudio.volume = prefs.audioVolume / 100;
+      replayAudio.muted = prefs.audioMuted;
+    }
+  }
+
+  function syncAudioToPlayback(shouldPlay) {
+    if (!replayAudio) return;
+    const rate = getEffectiveRate();
+    try {
+      replayAudio.playbackRate = rate;
+    } catch {
+      // Some browsers restrict extreme playback rates
+    }
+
+    const sec = Math.max(0, playbackTimeMs / 1000);
+    if (Number.isFinite(replayAudio.duration)) {
+      if (sec >= replayAudio.duration) {
+        replayAudio.pause();
+        return;
+      }
+      replayAudio.currentTime = sec;
+    } else {
+      replayAudio.currentTime = sec;
+    }
+
+    if (shouldPlay) {
+      replayAudio.play().catch(() => {});
+    } else {
+      replayAudio.pause();
+    }
+  }
+
   function startPlayback() {
     if (!analysis) return;
     if (playbackTimeMs >= maxTimeMs) {
@@ -1224,12 +1821,16 @@
     isPlaying = true;
     lastFrameWallMs = performance.now();
     el.playBtnLabel.textContent = 'Pause';
+    syncAudioToPlayback(true);
     playbackRafId = requestAnimationFrame(playbackTick);
   }
 
   function pausePlayback() {
     isPlaying = false;
     el.playBtnLabel.textContent = 'Play';
+    if (replayAudio) {
+      replayAudio.pause();
+    }
     if (playbackRafId !== null) {
       cancelAnimationFrame(playbackRafId);
       playbackRafId = null;
@@ -1249,9 +1850,19 @@
     const dtWall = Math.max(0, Math.min(100, now - lastFrameWallMs));
     lastFrameWallMs = now;
 
-    // Respect DT/HT base speed multiplied by user slow-motion selector
-    const modRate = parsedOsr && parsedOsr.isDt ? 1.5 : parsedOsr && parsedOsr.isHt ? 0.75 : 1.0;
-    playbackTimeMs += dtWall * playbackRate * modRate;
+    const effectiveRate = getEffectiveRate();
+    playbackTimeMs += dtWall * effectiveRate;
+
+    // Gentle drift correction against HTMLAudioElement for smooth 60fps + tight sync
+    if (replayAudio && !replayAudio.paused && replayAudio.readyState >= 2) {
+      const audioMs = replayAudio.currentTime * 1000;
+      const drift = audioMs - playbackTimeMs;
+      if (Math.abs(drift) > 150) {
+        playbackTimeMs = audioMs;
+      } else if (Math.abs(drift) > 18) {
+        playbackTimeMs += drift * 0.16;
+      }
+    }
 
     if (playbackTimeMs >= maxTimeMs) {
       playbackTimeMs = maxTimeMs;
@@ -1269,6 +1880,21 @@
     if (!analysis) return;
     playbackTimeMs = Math.min(maxTimeMs, Math.max(minTimeMs, ms));
     syncScrubberUi();
+    if (replayAudio) {
+      const sec = Math.max(0, playbackTimeMs / 1000);
+      if (!Number.isFinite(replayAudio.duration) || sec < replayAudio.duration) {
+        try {
+          replayAudio.currentTime = sec;
+        } catch {
+          // Ignore seek before metadata loaded
+        }
+        if (isPlaying && replayAudio.paused) {
+          replayAudio.play().catch(() => {});
+        }
+      } else {
+        replayAudio.pause();
+      }
+    }
     drawReplayCanvas();
   }
 
@@ -1293,6 +1919,14 @@
     return `${sign}${val.toFixed(1)}ms`;
   }
 
+  function escapeHtml(str) {
+    return String(str)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
   /* ========================================================================
      Render Replay UI & Analytics
      ======================================================================== */
@@ -1304,6 +1938,12 @@
   function clearError() {
     el.errorBanner.textContent = '';
     el.errorBanner.classList.add('hidden');
+  }
+
+  function applyCanvasHeight(heightPx) {
+    const clamped = clampNum(heightPx, MIN_CANVAS_HEIGHT, MAX_CANVAS_HEIGHT, 360);
+    prefs.canvasHeight = clamped;
+    el.canvasBox.style.height = `${clamped}px`;
   }
 
   function renderAllReplayViews(resetPosition = true) {
@@ -1319,7 +1959,8 @@
     el.clearBtn.classList.remove('hidden');
     el.workspace.classList.remove('hidden');
 
-    // Time bounds
+    applyCanvasHeight(prefs.canvasHeight);
+
     minTimeMs = Math.max(0, analysis.firstMs - 600);
     maxTimeMs = analysis.lastMs + 600;
     el.scrubber.min = String(Math.round(minTimeMs));
@@ -1329,12 +1970,19 @@
     if (resetPosition) {
       pausePlayback();
       playbackTimeMs = minTimeMs;
+      if (replayAudio) {
+        try {
+          replayAudio.currentTime = Math.max(0, minTimeMs / 1000);
+        } catch {
+          // Ignore before metadata
+        }
+      }
     } else {
       playbackTimeMs = Math.min(maxTimeMs, Math.max(minTimeMs, playbackTimeMs));
     }
     syncScrubberUi();
 
-    // Meta Header
+    // Header Metadata
     if (parsedOsu) {
       const mapLabel = parsedOsu.artist
         ? `${parsedOsu.artist} - ${parsedOsu.title}`
@@ -1342,7 +1990,8 @@
       el.titleHeading.textContent = `${parsedOsr.playerName} · ${mapLabel}`;
       const diffStr = parsedOsu.version ? `[${parsedOsu.version}] · ` : '';
       el.metaSubtitle.textContent = `${diffStr}Score ${parsedOsr.score.toLocaleString()} · Max Combo ${parsedOsr.maxCombo}x · ${parsedOsr.nGeki}/${parsedOsr.n300}/${parsedOsr.nKatu}/${parsedOsr.n100}/${parsedOsr.n50}/${parsedOsr.nMiss}`;
-      el.osuBadge.textContent = parsedOsr.isMirror ? '.osu + Mirror' : '.osu Aktif';
+      const sourceTag = oszContext ? '.osz' : '.osu';
+      el.osuBadge.textContent = parsedOsr.isMirror ? `${sourceTag} + Mirror` : `${sourceTag} Aktif`;
       el.osuBadge.classList.remove('hidden');
       el.legendOsu.classList.remove('hidden');
       el.keyOverrideWrap.classList.add('hidden');
@@ -1357,6 +2006,8 @@
       });
     }
 
+    renderDifficultySelector();
+
     el.modsBadge.textContent = parsedOsr.modList.join('');
     el.keysBadge.textContent = `${analysis.keyCount}K`;
 
@@ -1367,8 +2018,14 @@
     el.scrollDirGroup.querySelectorAll('.seg-btn').forEach((b) => {
       b.classList.toggle('active', b.dataset.dir === prefs.scrollDir);
     });
+    el.skinGroup.querySelectorAll('.seg-btn').forEach((b) => {
+      b.classList.toggle('active', b.dataset.skin === prefs.skin);
+    });
     el.scrollSpeedSlider.value = String(prefs.scrollSpeed);
-    el.scrollSpeedVal.textContent = `${prefs.scrollSpeed} px/s`;
+    el.scrollSpeedVal.textContent = `${prefs.scrollSpeed}`;
+    el.bgDimSlider.value = String(prefs.bgDim);
+    el.bgDimVal.textContent = `${prefs.bgDim}%`;
+    syncAudioControlsUi();
 
     // Overall Replay Stats
     el.statOverallKps.textContent = analysis.overallKps.toFixed(2);
@@ -1395,7 +2052,6 @@
       el.centerSummaryBadge.classList.add('hidden');
     }
 
-    // Show .osu Hit Error & LN Release Error metrics if available
     const showHit = analysis.hasOsu;
     const showLn = analysis.hasLnStats;
 
@@ -1409,8 +2065,8 @@
 
     if (showHit) {
       el.compareSub.textContent = showLn
-        ? 'Termasuk Hit Error, LN Release Error & Unstable Rate (UR) Kiri vs Kanan dari .osu'
-        : 'Termasuk Hit Error (Early/Late ms) & Unstable Rate (UR) Kiri vs Kanan dari .osu';
+        ? 'Termasuk Hit Error, LN Release Error & Unstable Rate (UR) Kiri vs Kanan dari beatmap'
+        : 'Termasuk Hit Error (Early/Late ms) & Unstable Rate (UR) Kiri vs Kanan dari beatmap';
 
       const lUrStr = analysis.leftHitUr !== null ? `${analysis.leftHitUr.toFixed(1)} UR` : '—';
       const rUrStr = analysis.rightHitUr !== null ? `${analysis.rightHitUr.toFixed(1)} UR` : '—';
@@ -1438,7 +2094,6 @@
     el.verdictTitle.textContent = analysis.verdict.title;
     el.verdictDesc.textContent = analysis.verdict.desc;
 
-    // Render Chart, Per-Key Breakdown, & Viewer Canvas
     renderReplayKpsChart();
     renderReplayPerKey();
     requestAnimationFrame(() => drawReplayCanvas());
@@ -1622,7 +2277,7 @@
   }
 
   /* ========================================================================
-     File Upload & Drag-Drop Handlers
+     File Upload & Drag-Drop Handlers (.osr & .osu / .osz)
      ======================================================================== */
   async function handleOsrSelected(file) {
     if (!file) return;
@@ -1634,7 +2289,14 @@
       manualKeyOverride = null;
       el.osrDropzone.classList.add('loaded');
       el.osrFileStatus.textContent = `✓ ${parsedOsr.fileName} (${parsedOsr.playerName} · ${parsedOsr.rawKeyCount}K)`;
-      renderAllReplayViews(true);
+
+      // Re-run auto-match if an .osz archive was already uploaded earlier
+      if (oszContext && oszContext.difficulties.length > 0) {
+        const best = pickBestOszDifficultyIndex();
+        await activateOszDifficulty(best.index, best.matchType, true);
+      } else {
+        renderAllReplayViews(true);
+      }
     } catch (err) {
       parsedOsr = null;
       el.osrDropzone.classList.remove('loaded');
@@ -1644,49 +2306,85 @@
     }
   }
 
-  async function handleOsuSelected(file) {
+  async function handleBeatmapFileSelected(file) {
     if (!file) return;
     clearError();
-    el.osuFileStatus.textContent = `Memproses ${file.name}...`;
+    const lower = file.name.toLowerCase();
 
+    if (lower.endsWith('.osz')) {
+      el.osuFileStatus.textContent = `Mengekstrak arsip ${file.name}...`;
+      try {
+        oszContext = await parseOszArchive(file);
+        const best = pickBestOszDifficultyIndex();
+        el.osuDropzone.classList.add('loaded');
+        const chosen = oszContext.difficulties[best.index];
+        const matchLabel = best.matchType === 'md5' ? ' · MD5 Match!' : '';
+        el.osuFileStatus.textContent = `✓ ${oszContext.fileName} (${oszContext.difficulties.length} diff${matchLabel})`;
+        await activateOszDifficulty(best.index, best.matchType, false);
+        if (!parsedOsr && chosen) {
+          el.osuFileStatus.textContent = `✓ ${chosen.osuData.title} (${oszContext.difficulties.length} diff) — sekarang upload file .osr`;
+        }
+      } catch (err) {
+        oszContext = null;
+        selectedDiffIndex = -1;
+        diffMatchType = '';
+        parsedOsu = null;
+        revokeMediaAssets();
+        el.osuDropzone.classList.remove('loaded');
+        el.osuFileStatus.textContent =
+          'Upload .osu atau .osz (otomatis ekstrak diff, lagu audio & background)';
+        showError(err.message || 'Gagal mengekstrak file .osz.');
+        if (parsedOsr) renderAllReplayViews(false);
+      }
+      return;
+    }
+
+    // Standalone .osu file
+    el.osuFileStatus.textContent = `Memproses ${file.name}...`;
     try {
-      parsedOsu = await parseOsuFile(file);
+      oszContext = null;
+      selectedDiffIndex = -1;
+      diffMatchType = '';
+      revokeMediaAssets();
+      parsedOsu = await parseSingleOsuFile(file);
       el.osuDropzone.classList.add('loaded');
       el.osuFileStatus.textContent = `✓ ${parsedOsu.title} [${parsedOsu.version || `${parsedOsu.keyCount}K`}] (${parsedOsu.rawHitObjects.length} notes)`;
-      if (parsedOsr) {
-        renderAllReplayViews(false);
-      }
+      if (parsedOsr) renderAllReplayViews(false);
     } catch (err) {
       parsedOsu = null;
       el.osuDropzone.classList.remove('loaded');
       el.osuFileStatus.textContent =
-        'Tambahkan .osu buat lihat note asli + hitung Hit Error, LN Release Error & UR';
+        'Upload .osu atau .osz (otomatis ekstrak diff, lagu audio & background)';
       showError(err.message || 'Gagal membaca file .osu.');
-      if (parsedOsr) {
-        renderAllReplayViews(false);
-      }
+      if (parsedOsr) renderAllReplayViews(false);
     }
   }
 
   function clearFiles() {
     pausePlayback();
+    revokeMediaAssets();
     parsedOsr = null;
     parsedOsu = null;
+    oszContext = null;
+    selectedDiffIndex = -1;
+    diffMatchType = '';
     analysis = null;
     manualKeyOverride = null;
+
     el.osrFileInput.value = '';
     el.osuFileInput.value = '';
     el.osrDropzone.classList.remove('loaded');
     el.osuDropzone.classList.remove('loaded');
     el.osrFileStatus.textContent = 'Drag & drop atau klik untuk pilih file .osr (osu!mania)';
     el.osuFileStatus.textContent =
-      'Tambahkan .osu buat lihat note asli + hitung Hit Error, LN Release Error & UR';
+      'Upload .osu atau .osz (otomatis ekstrak diff, lagu audio & background)';
+    el.diffRow.classList.add('hidden');
     clearError();
     el.workspace.classList.add('hidden');
     el.clearBtn.classList.add('hidden');
   }
 
-  function setupDropzone(zoneEl, inputEl, expectedExt, onFile) {
+  function setupDropzone(zoneEl, inputEl, allowedExts, onFile) {
     zoneEl.addEventListener('click', () => inputEl.click());
     zoneEl.addEventListener('keydown', (e) => {
       if (e.code === 'Enter' || e.code === 'Space') {
@@ -1724,12 +2422,55 @@
       const files = e.dataTransfer && e.dataTransfer.files;
       if (!files || !files.length) return;
       const file = files[0];
-      if (!file.name.toLowerCase().endsWith(expectedExt)) {
-        showError(`Format file tidak cocok — dropzone ini menerima file ${expectedExt}.`);
+      const lower = file.name.toLowerCase();
+      if (!allowedExts.some((ext) => lower.endsWith(ext))) {
+        showError(`Format file tidak cocok — dropzone ini menerima ${allowedExts.join(' / ')}.`);
         return;
       }
       onFile(file);
     });
+  }
+
+  /* ========================================================================
+     DaVinci-Style Vertical Canvas Resize Handle
+     ======================================================================== */
+  function setupVerticalResizeHandle() {
+    const handle = el.resizeHandle;
+    if (!handle) return;
+
+    let dragging = false;
+    let startY = 0;
+    let startHeight = prefs.canvasHeight;
+
+    handle.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      dragging = true;
+      startY = e.clientY;
+      startHeight = el.canvasBox.getBoundingClientRect().height || prefs.canvasHeight;
+      handle.classList.add('dragging');
+      handle.setPointerCapture(e.pointerId);
+    });
+
+    handle.addEventListener('pointermove', (e) => {
+      if (!dragging) return;
+      const deltaY = e.clientY - startY;
+      applyCanvasHeight(startHeight + deltaY);
+      drawReplayCanvas();
+    });
+
+    const endDrag = (e) => {
+      if (!dragging) return;
+      dragging = false;
+      handle.classList.remove('dragging');
+      if (handle.hasPointerCapture && handle.hasPointerCapture(e.pointerId)) {
+        handle.releasePointerCapture(e.pointerId);
+      }
+      saveReplayPrefs();
+      drawReplayCanvas();
+    };
+
+    handle.addEventListener('pointerup', endDrag);
+    handle.addEventListener('pointercancel', endDrag);
   }
 
   /* ========================================================================
@@ -1740,7 +2481,7 @@
 
     const tag = e.target && e.target.tagName;
     if (tag === 'INPUT' && e.target.type !== 'range') return;
-    if (tag === 'TEXTAREA') return;
+    if (tag === 'TEXTAREA' || tag === 'SELECT') return;
 
     if (e.code === 'Space') {
       e.preventDefault();
@@ -1756,12 +2497,21 @@
   }
 
   function bindReplayEvents() {
-    setupDropzone(el.osrDropzone, el.osrFileInput, '.osr', handleOsrSelected);
-    setupDropzone(el.osuDropzone, el.osuFileInput, '.osu', handleOsuSelected);
+    setupDropzone(el.osrDropzone, el.osrFileInput, ['.osr'], handleOsrSelected);
+    setupDropzone(el.osuDropzone, el.osuFileInput, ['.osu', '.osz'], handleBeatmapFileSelected);
+    setupVerticalResizeHandle();
 
     el.clearBtn.addEventListener('click', () => {
       el.clearBtn.blur();
       clearFiles();
+    });
+
+    el.diffSelect.addEventListener('change', async () => {
+      const idx = Number(el.diffSelect.value);
+      el.diffSelect.blur();
+      if (Number.isInteger(idx)) {
+        await activateOszDifficulty(idx, 'manual', false);
+      }
     });
 
     el.scrollDirGroup.addEventListener('click', (e) => {
@@ -1776,6 +2526,18 @@
       drawReplayCanvas();
     });
 
+    el.skinGroup.addEventListener('click', (e) => {
+      const btn = e.target.closest('.seg-btn');
+      if (!btn) return;
+      btn.blur();
+      prefs.skin = btn.dataset.skin === 'circle' ? 'circle' : 'bar';
+      saveReplayPrefs();
+      el.skinGroup.querySelectorAll('.seg-btn').forEach((b) => {
+        b.classList.toggle('active', b.dataset.skin === prefs.skin);
+      });
+      drawReplayCanvas();
+    });
+
     el.keyOverrideGroup.addEventListener('click', (e) => {
       const btn = e.target.closest('.seg-btn');
       if (!btn) return;
@@ -1786,11 +2548,37 @@
 
     el.scrollSpeedSlider.addEventListener('input', () => {
       prefs.scrollSpeed = Number(el.scrollSpeedSlider.value);
-      el.scrollSpeedVal.textContent = `${prefs.scrollSpeed} px/s`;
+      el.scrollSpeedVal.textContent = `${prefs.scrollSpeed}`;
       saveReplayPrefs();
       drawReplayCanvas();
     });
     el.scrollSpeedSlider.addEventListener('change', () => el.scrollSpeedSlider.blur());
+
+    el.bgDimSlider.addEventListener('input', () => {
+      prefs.bgDim = clampNum(el.bgDimSlider.value, 0, 100, 80);
+      el.bgDimVal.textContent = `${prefs.bgDim}%`;
+      saveReplayPrefs();
+      drawReplayCanvas();
+    });
+    el.bgDimSlider.addEventListener('change', () => el.bgDimSlider.blur());
+
+    // Audio Volume & Mute
+    el.audioMuteBtn.addEventListener('click', () => {
+      el.audioMuteBtn.blur();
+      prefs.audioMuted = !prefs.audioMuted;
+      saveReplayPrefs();
+      syncAudioControlsUi();
+    });
+
+    el.volumeSlider.addEventListener('input', () => {
+      prefs.audioVolume = clampNum(el.volumeSlider.value, 0, 100, 50);
+      if (prefs.audioVolume > 0 && prefs.audioMuted) {
+        prefs.audioMuted = false;
+      }
+      saveReplayPrefs();
+      syncAudioControlsUi();
+    });
+    el.volumeSlider.addEventListener('change', () => el.volumeSlider.blur());
 
     el.playBtn.addEventListener('click', () => {
       el.playBtn.blur();
@@ -1820,6 +2608,13 @@
       el.speedGroup.querySelectorAll('.seg-btn').forEach((b) => {
         b.classList.toggle('active', Number(b.dataset.rate) === playbackRate);
       });
+      if (replayAudio) {
+        try {
+          replayAudio.playbackRate = getEffectiveRate();
+        } catch {
+          // Ignore unsupported rate
+        }
+      }
       drawReplayCanvas();
     });
 
@@ -1844,6 +2639,8 @@
       if (typeof options.getCenterAssign === 'function') {
         getCenterAssignFn = options.getCenterAssign;
       }
+      applyCanvasHeight(prefs.canvasHeight);
+      syncAudioControlsUi();
       bindReplayEvents();
     },
     setActive(active) {
