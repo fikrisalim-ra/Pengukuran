@@ -2450,10 +2450,10 @@
       return ETTERNA_JUDGES[simMode];
     }
     const od = Math.max(0, Math.min(10, Math.round(simOd * 10) / 10));
-    // osu!mania ScoreV1 hit windows with osu!stable +0.5ms integer rounding tolerance
+    // osu!mania ScoreV1 hit windows (wMAX = 16ms exact, other windows include +0.5ms stable rounding)
     return {
       label: `OD ${od.toFixed(1)}`,
-      max: 16.5,
+      max: 16,
       j300: 64 - 3 * od + 0.5,
       j200: 97 - 3 * od + 0.5,
       j100: 127 - 3 * od + 0.5,

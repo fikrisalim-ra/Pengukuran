@@ -1347,6 +1347,25 @@ input {
   gap: 8px;
 }
 
+.sim-acc-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.est-pill {
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  font-weight: 600;
+  text-transform: none;
+  letter-spacing: 0.02em;
+  padding: 1px 6px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-elev);
+  border: 1px solid var(--border-strong);
+  color: var(--text-muted);
+}
+
 .sim-delta {
   font-size: 0.78rem;
   font-weight: 700;
