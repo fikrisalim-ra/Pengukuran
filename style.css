@@ -1019,11 +1019,38 @@ input {
   opacity: 1;
 }
 
-/* Replay Score & Judgment Summary Card */
+/* Replay Score & Judgment Summary Card (Ala Mania Tracker) */
 .replay-score-panel {
   display: flex;
   flex-direction: column;
   gap: 14px;
+}
+
+.score-player-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 14px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--border);
+}
+
+.score-player-id {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.score-player-name {
+  font-size: 0.98rem;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.score-replay-date {
+  font-size: 0.76rem;
+  color: var(--text-dim);
 }
 
 .score-card-top {
@@ -1034,10 +1061,154 @@ input {
   gap: 14px 20px;
 }
 
-.score-grade-block {
+.score-hero-metrics {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 14px;
+  gap: 16px 22px;
+}
+
+.grade-badge-lg {
+  width: 62px;
+  height: 62px;
+  border-radius: 15px;
+  font-size: 1.9rem;
+}
+
+.score-ma-block {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-left: 16px;
+  border-left: 1px solid var(--border);
+}
+
+.score-ma-val {
+  font-size: 1.38rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+  color: var(--left-color);
+}
+
+/* Map Pattern & Density Breakdown (Ala Mania Tracker Skill Bars) */
+.pattern-density-panel {
+  margin-top: 2px;
+  padding: 13px 15px;
+  border-radius: var(--radius-md);
+  background: var(--surface-muted);
+  border: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+}
+
+.pattern-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+}
+
+.nps-pills {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.nps-pill {
+  font-size: 0.73rem;
+  padding: 3px 9px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-elev);
+  border: 1px solid var(--border);
+  color: var(--text-muted);
+}
+
+.nps-pill strong {
+  color: var(--text);
+}
+
+.nps-pill-peak {
+  border-color: var(--right-border);
+  background: var(--right-soft);
+}
+
+.nps-pill-peak strong {
+  color: var(--right-color);
+}
+
+.pattern-bars-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 10px 14px;
+}
+
+.pattern-row {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.pattern-row-top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 0.75rem;
+}
+
+.pattern-name {
+  color: var(--text-muted);
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pattern-val {
+  font-weight: 700;
+  color: var(--text);
+  font-size: 0.76rem;
+}
+
+.pattern-track {
+  width: 100%;
+  height: 6px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-elev);
+  overflow: hidden;
+}
+
+.pattern-fill {
+  height: 100%;
+  border-radius: var(--radius-pill);
+  transition: width 0.25s ease;
+}
+
+.pattern-fill.fill-single { background: #38bdf8; }
+.pattern-fill.fill-jump { background: #22c55e; }
+.pattern-fill.fill-hand { background: #a855f7; }
+.pattern-fill.fill-ln { background: #ec4899; }
+.pattern-fill.fill-jack { background: #f59e0b; }
+
+@media (max-width: 820px) {
+  .pattern-bars-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 500px) {
+  .pattern-bars-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .score-ma-block {
+    padding-left: 0;
+    border-left: none;
+  }
 }
 
 .grade-badge {
@@ -1711,71 +1882,212 @@ input {
   width: 84px;
 }
 
-/* Beatmap Info Strip (Parsed from .osu) */
-.beatmap-info-bar {
+/* Beatmap Hero Banner (Ala Mania Tracker) */
+.beatmap-hero {
+  position: relative;
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  border: 1px solid var(--border-strong);
+  background: linear-gradient(135deg, var(--left-soft) 0%, var(--surface-muted) 50%, var(--right-soft) 100%);
+  min-height: 112px;
+}
+
+.hero-bg-layer {
+  position: absolute;
+  inset: 0;
+  background-size: cover;
+  background-position: center;
+  filter: blur(4px);
+  transform: scale(1.07);
+  opacity: 0;
+  transition: opacity 0.25s ease;
+}
+
+.beatmap-hero[data-has-bg="true"] .hero-bg-layer {
+  opacity: 1;
+}
+
+.hero-bg-scrim {
+  position: absolute;
+  inset: 0;
+  background: transparent;
+}
+
+.beatmap-hero[data-has-bg="true"] .hero-bg-scrim {
+  background: linear-gradient(
+    90deg,
+    rgba(8, 11, 18, 0.92) 0%,
+    rgba(10, 14, 24, 0.78) 55%,
+    rgba(10, 14, 24, 0.68) 100%
+  );
+}
+
+.hero-content {
+  position: relative;
+  z-index: 2;
+  padding: 16px 18px;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 8px 14px;
-  padding: 10px 13px;
-  border-radius: var(--radius-sm);
-  background: var(--surface-muted);
-  border: 1px solid var(--border);
+  gap: 14px 20px;
 }
 
-.beatmap-info-main {
+.hero-left {
   display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
+  flex-direction: column;
   gap: 6px;
   min-width: 0;
+  flex: 1 1 320px;
 }
 
-.beatmap-info-title {
-  font-size: 0.86rem;
-  font-weight: 700;
-  color: var(--text);
-}
-
-.beatmap-info-diff {
-  font-size: 0.8rem;
-  font-weight: 600;
-  color: var(--left-color);
-}
-
-.beatmap-chips {
+.hero-badges {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 6px;
 }
 
-.bm-chip {
-  font-size: 0.71rem;
-  font-weight: 600;
+.hero-chip {
+  font-size: 0.7rem;
+  font-weight: 700;
   padding: 3px 8px;
   border-radius: var(--radius-pill);
   background: var(--surface-elev);
-  border: 1px solid var(--border);
+  border: 1px solid var(--border-strong);
   color: var(--text-muted);
   white-space: nowrap;
 }
 
-.bm-chip-keys {
-  color: var(--left-color);
-  border-color: var(--left-border);
+.hero-chip.chip-keys {
   background: var(--left-soft);
+  border-color: var(--left-border);
+  color: var(--left-color);
 }
 
-.bm-chip-bpm {
+.hero-chip.chip-mods {
+  background: var(--right-soft);
+  border-color: var(--right-border);
+  color: var(--right-color);
+}
+
+.hero-chip.chip-bpm {
   color: var(--text);
 }
 
-.bm-chip-ln {
-  color: var(--right-color);
-  border-color: var(--right-border);
-  background: var(--right-soft);
+.hero-chip.chip-source {
+  color: var(--ok-color);
+  border-color: rgba(16, 185, 129, 0.45);
+  background: var(--ok-soft);
+}
+
+.hero-chip.chip-match {
+  color: var(--ok-color);
+  border-color: rgba(16, 185, 129, 0.5);
+  background: var(--ok-soft);
+  font-size: 0.65rem;
+}
+
+.hero-title {
+  margin: 0;
+  font-size: 1.32rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.22;
+  color: var(--text);
+  word-break: break-word;
+}
+
+.hero-sub {
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  font-size: 0.84rem;
+  color: var(--text-muted);
+}
+
+.hero-diff-pill {
+  font-family: var(--font-mono);
+  font-size: 0.76rem;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: var(--left-soft);
+  border: 1px solid var(--left-border);
+  color: var(--left-color);
+}
+
+.hero-diff-box {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 210px;
+  max-width: 300px;
+  flex: 0 1 260px;
+}
+
+.hero-diff-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.hero-diff-label {
+  font-size: 0.68rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--text-muted);
+}
+
+.hero-select {
+  min-width: 0;
+  max-width: 100%;
+  width: 100%;
+}
+
+/* Force crisp light typography over dark background photo scrim regardless of light/dark theme */
+.beatmap-hero[data-has-bg="true"] .hero-title {
+  color: #f8fafc;
+  text-shadow: 0 1px 10px rgba(0, 0, 0, 0.45);
+}
+
+.beatmap-hero[data-has-bg="true"] .hero-sub,
+.beatmap-hero[data-has-bg="true"] .hero-diff-label {
+  color: #cbd5e1;
+}
+
+.beatmap-hero[data-has-bg="true"] .hero-chip {
+  background: rgba(15, 23, 42, 0.65);
+  border-color: rgba(255, 255, 255, 0.18);
+  color: #e2e8f0;
+}
+
+.beatmap-hero[data-has-bg="true"] .hero-chip.chip-keys {
+  background: rgba(6, 182, 212, 0.22);
+  border-color: rgba(6, 182, 212, 0.55);
+  color: #67e8f9;
+}
+
+.beatmap-hero[data-has-bg="true"] .hero-chip.chip-mods {
+  background: rgba(168, 85, 247, 0.24);
+  border-color: rgba(168, 85, 247, 0.55);
+  color: #e9d5ff;
+}
+
+.beatmap-hero[data-has-bg="true"] .hero-diff-pill {
+  background: rgba(6, 182, 212, 0.22);
+  border-color: rgba(6, 182, 212, 0.55);
+  color: #67e8f9;
+}
+
+.beatmap-hero[data-has-bg="true"] .hero-select {
+  background: rgba(15, 23, 42, 0.78);
+  border-color: rgba(255, 255, 255, 0.22);
+  color: #f8fafc;
 }
 
 .replay-key-override {

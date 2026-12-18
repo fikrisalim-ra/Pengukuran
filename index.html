@@ -511,42 +511,42 @@
 
         <!-- Replay Content (Shown once .osr is parsed) -->
         <div id="replayWorkspace" class="replay-workspace hidden">
-          <!-- Replay Header Info & Viewer -->
+          <!-- Replay Hero Banner & Viewer -->
           <section class="panel replay-viewer-panel">
-            <div class="replay-meta-bar">
-              <div class="replay-player-info">
-                <h2 id="replayTitleHeading">Player Replay</h2>
-                <p id="replayMetaSubtitle" class="section-sub mono">osu!mania · Score 0</p>
-              </div>
-              <div class="badge-row">
-                <span id="replayModsBadge" class="meta-badge mono">NoMod</span>
-                <span id="replayKeysBadge" class="meta-badge mono">4K</span>
-                <span id="replayOsuBadge" class="meta-badge hidden">.osu Aktif</span>
-              </div>
-            </div>
+            <!-- Beatmap Hero Banner (Ala Mania Tracker) -->
+            <div id="replayHeroBanner" class="beatmap-hero" data-has-bg="false">
+              <div id="replayHeroBg" class="hero-bg-layer" aria-hidden="true"></div>
+              <div class="hero-bg-scrim" aria-hidden="true"></div>
 
-            <!-- Difficulty Selector (Shown when .osz contains difficulties) -->
-            <div id="replayDiffRow" class="replay-diff-row hidden">
-              <label class="replay-diff-label" for="replayDiffSelect">
-                <span class="control-label">Difficulty (.osz)</span>
-                <span id="replayDiffMatchBadge" class="meta-badge mono hidden">MD5 Match</span>
-              </label>
-              <select id="replayDiffSelect" class="replay-diff-select" aria-label="Pilih difficulty beatmap dari file .osz"></select>
-            </div>
+              <div class="hero-content">
+                <div class="hero-left">
+                  <!-- Top Badges Row -->
+                  <div class="hero-badges mono">
+                    <span id="replayKeysBadge" class="hero-chip chip-keys">4K</span>
+                    <span id="replayModsBadge" class="hero-chip chip-mods">NoMod</span>
+                    <span id="bmInfoOd" class="hero-chip hidden">OD 8</span>
+                    <span id="bmInfoHp" class="hero-chip hidden">HP 8</span>
+                    <span id="bmInfoBpm" class="hero-chip chip-bpm hidden">180 BPM</span>
+                    <span id="bmInfoDuration" class="hero-chip hidden">0:00</span>
+                    <span id="replayOsuBadge" class="hero-chip chip-source hidden">.osu</span>
+                  </div>
 
-            <!-- Beatmap Info Bar (Parsed from .osu) -->
-            <div id="replayBeatmapCard" class="beatmap-info-bar hidden" aria-label="Informasi beatmap">
-              <div class="beatmap-info-main">
-                <span class="beatmap-info-title" id="bmInfoTitle">Artist - Title</span>
-                <span class="beatmap-info-diff" id="bmInfoDiff">[Difficulty]</span>
-              </div>
-              <div class="beatmap-chips mono">
-                <span class="bm-chip bm-chip-keys" id="bmInfoKeys">4K</span>
-                <span class="bm-chip" id="bmInfoOd">OD 8</span>
-                <span class="bm-chip" id="bmInfoHp">HP 8</span>
-                <span class="bm-chip bm-chip-bpm" id="bmInfoBpm">180 BPM</span>
-                <span class="bm-chip bm-chip-ln" id="bmInfoLn">0% LN</span>
-                <span class="bm-chip" id="bmInfoDuration">0:00</span>
+                  <!-- Main Song Title, Artist, Creator & Difficulty -->
+                  <h2 id="replayTitleHeading" class="hero-title">Player Replay</h2>
+                  <p id="heroSubLine" class="hero-sub">
+                    <span id="heroArtistCreator">osu!mania Replay</span>
+                    <span id="heroDiffPill" class="hero-diff-pill hidden">[Difficulty]</span>
+                  </p>
+                </div>
+
+                <!-- Right Side: Difficulty Selector (When .osz loaded) -->
+                <div id="replayDiffRow" class="hero-diff-box hidden">
+                  <div class="hero-diff-head">
+                    <span class="hero-diff-label">Difficulty (.osz)</span>
+                    <span id="replayDiffMatchBadge" class="hero-chip chip-match mono hidden">MD5 Match</span>
+                  </div>
+                  <select id="replayDiffSelect" class="replay-diff-select hero-select" aria-label="Pilih difficulty beatmap dari file .osz"></select>
+                </div>
               </div>
             </div>
 
@@ -769,14 +769,29 @@
             </div>
           </section>
 
-          <!-- Replay Score & Judgment Summary Card -->
-          <section class="panel replay-score-panel" aria-label="Ringkasan skor dan judgment replay">
+          <!-- Replay Score & Judgment Summary Card (Ala Mania Tracker) -->
+          <section class="panel replay-score-panel" aria-label="Ringkasan skor, judgment, dan kepadatan map">
+            <div class="score-player-strip">
+              <div class="score-player-id">
+                <span class="control-label">Replay oleh</span>
+                <strong id="repPlayerName" class="score-player-name">Player</strong>
+              </div>
+              <span id="repReplayDate" class="score-replay-date mono">—</span>
+            </div>
+
             <div class="score-card-top">
-              <div class="score-grade-block">
-                <div id="repGradeBadge" class="grade-badge mono" data-grade="S">S</div>
+              <div class="score-hero-metrics">
+                <div id="repGradeBadge" class="grade-badge grade-badge-lg mono" data-grade="S">S</div>
                 <div class="score-acc-block">
-                  <span class="control-label">Akurasi (ScoreV1)</span>
+                  <span class="control-label">Akurasi</span>
                   <span id="repStatAccuracy" class="score-acc-val mono">0.00%</span>
+                </div>
+                <div class="score-ma-block">
+                  <span class="control-label">
+                    MA Ratio
+                    <span class="info-tip" tabindex="0" data-tip="Perbandingan MAX (300g) terhadap 300 pada replay asli.">ⓘ</span>
+                  </span>
+                  <span id="repStatMaRatio" class="score-ma-val mono">—</span>
                 </div>
               </div>
 
@@ -836,6 +851,59 @@
               <div id="repBar100" class="jbar-seg jbar-100" style="width: 0%"></div>
               <div id="repBar50" class="jbar-seg jbar-50" style="width: 0%"></div>
               <div id="repBarMiss" class="jbar-seg jbar-miss" style="width: 0%"></div>
+            </div>
+
+            <!-- Map Pattern & Density Breakdown (100% Client-Side from .osu) -->
+            <div id="patternDensityPanel" class="pattern-density-panel hidden" aria-label="Analisis pola dan kepadatan note beatmap">
+              <div class="pattern-head">
+                <span class="control-label">Map Pattern &amp; Density</span>
+                <div class="nps-pills mono">
+                  <span class="nps-pill">Avg <strong id="patAvgNps">0.0</strong> NPS</span>
+                  <span class="nps-pill nps-pill-peak">Peak <strong id="patPeakNps">0.0</strong> NPS</span>
+                </div>
+              </div>
+
+              <div class="pattern-bars-grid">
+                <div class="pattern-row">
+                  <div class="pattern-row-top">
+                    <span class="pattern-name">Rice / Single</span>
+                    <span id="patSinglePct" class="pattern-val mono">0.0%</span>
+                  </div>
+                  <div class="pattern-track"><div id="patSingleBar" class="pattern-fill fill-single" style="width: 0%"></div></div>
+                </div>
+
+                <div class="pattern-row">
+                  <div class="pattern-row-top">
+                    <span class="pattern-name">Jumps (2K)</span>
+                    <span id="patJumpPct" class="pattern-val mono">0.0%</span>
+                  </div>
+                  <div class="pattern-track"><div id="patJumpBar" class="pattern-fill fill-jump" style="width: 0%"></div></div>
+                </div>
+
+                <div class="pattern-row">
+                  <div class="pattern-row-top">
+                    <span class="pattern-name">Hands / Quads (3K+)</span>
+                    <span id="patHandPct" class="pattern-val mono">0.0%</span>
+                  </div>
+                  <div class="pattern-track"><div id="patHandBar" class="pattern-fill fill-hand" style="width: 0%"></div></div>
+                </div>
+
+                <div class="pattern-row">
+                  <div class="pattern-row-top">
+                    <span class="pattern-name">Long Note (LN)</span>
+                    <span id="patLnPct" class="pattern-val mono">0.0%</span>
+                  </div>
+                  <div class="pattern-track"><div id="patLnBar" class="pattern-fill fill-ln" style="width: 0%"></div></div>
+                </div>
+
+                <div class="pattern-row">
+                  <div class="pattern-row-top">
+                    <span class="pattern-name">Jack Density (&lt;180ms)</span>
+                    <span id="patJackPct" class="pattern-val mono">0.0%</span>
+                  </div>
+                  <div class="pattern-track"><div id="patJackBar" class="pattern-fill fill-jack" style="width: 0%"></div></div>
+                </div>
+              </div>
             </div>
 
             <!-- Judgement / OD Simulator (Re-Judge ala Interlude / Etterna — Active when .osu & .osr loaded) -->

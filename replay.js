@@ -106,8 +106,11 @@
     errorBanner: document.getElementById('replayErrorBanner'),
 
     workspace: document.getElementById('replayWorkspace'),
+    heroBanner: document.getElementById('replayHeroBanner'),
+    heroBg: document.getElementById('replayHeroBg'),
     titleHeading: document.getElementById('replayTitleHeading'),
-    metaSubtitle: document.getElementById('replayMetaSubtitle'),
+    heroArtistCreator: document.getElementById('heroArtistCreator'),
+    heroDiffPill: document.getElementById('heroDiffPill'),
     modsBadge: document.getElementById('replayModsBadge'),
     keysBadge: document.getElementById('replayKeysBadge'),
     osuBadge: document.getElementById('replayOsuBadge'),
@@ -116,14 +119,9 @@
     diffMatchBadge: document.getElementById('replayDiffMatchBadge'),
     diffSelect: document.getElementById('replayDiffSelect'),
 
-    beatmapCard: document.getElementById('replayBeatmapCard'),
-    bmInfoTitle: document.getElementById('bmInfoTitle'),
-    bmInfoDiff: document.getElementById('bmInfoDiff'),
-    bmInfoKeys: document.getElementById('bmInfoKeys'),
     bmInfoOd: document.getElementById('bmInfoOd'),
     bmInfoHp: document.getElementById('bmInfoHp'),
     bmInfoBpm: document.getElementById('bmInfoBpm'),
-    bmInfoLn: document.getElementById('bmInfoLn'),
     bmInfoDuration: document.getElementById('bmInfoDuration'),
 
     scrollDirGroup: document.getElementById('replayScrollDirGroup'),
@@ -167,8 +165,11 @@
 
     speedGroup: document.getElementById('replaySpeedGroup'),
 
+    repPlayerName: document.getElementById('repPlayerName'),
+    repReplayDate: document.getElementById('repReplayDate'),
     gradeBadge: document.getElementById('repGradeBadge'),
     statAccuracy: document.getElementById('repStatAccuracy'),
+    statMaRatio: document.getElementById('repStatMaRatio'),
     statScore: document.getElementById('repStatScore'),
     statCombo: document.getElementById('repStatCombo'),
     statMods: document.getElementById('repStatMods'),
@@ -185,6 +186,20 @@
     bar100: document.getElementById('repBar100'),
     bar50: document.getElementById('repBar50'),
     barMiss: document.getElementById('repBarMiss'),
+
+    patternPanel: document.getElementById('patternDensityPanel'),
+    patAvgNps: document.getElementById('patAvgNps'),
+    patPeakNps: document.getElementById('patPeakNps'),
+    patSinglePct: document.getElementById('patSinglePct'),
+    patSingleBar: document.getElementById('patSingleBar'),
+    patJumpPct: document.getElementById('patJumpPct'),
+    patJumpBar: document.getElementById('patJumpBar'),
+    patHandPct: document.getElementById('patHandPct'),
+    patHandBar: document.getElementById('patHandBar'),
+    patLnPct: document.getElementById('patLnPct'),
+    patLnBar: document.getElementById('patLnBar'),
+    patJackPct: document.getElementById('patJackPct'),
+    patJackBar: document.getElementById('patJackBar'),
 
     odSimPanel: document.getElementById('odSimulatorPanel'),
     odSimWindowDesc: document.getElementById('odSimWindowDesc'),
@@ -427,6 +442,25 @@
       return val;
     };
 
+    const readInt64TicksToDate = () => {
+      ensure(8);
+      let date = null;
+      try {
+        if (typeof view.getBigInt64 === 'function') {
+          const ticks = view.getBigInt64(offset, true);
+          const EPOCH_TICKS = 621355968000000000n;
+          const unixMs = Number((ticks - EPOCH_TICKS) / 10000n);
+          if (unixMs > 946684800000 && unixMs < 4102444800000) {
+            date = new Date(unixMs);
+          }
+        }
+      } catch {
+        date = null;
+      }
+      offset += 8;
+      return date;
+    };
+
     const skip = (n) => {
       ensure(n);
       offset += n;
@@ -465,7 +499,7 @@
       return slice;
     };
 
-    return { readByte, readUInt16, readUInt32, skip, readOsuString, readBytes };
+    return { readByte, readUInt16, readUInt32, readInt64TicksToDate, skip, readOsuString, readBytes };
   }
 
   function decompressLzma(compressedBytes) {
@@ -554,7 +588,7 @@
     const perfect = r.readByte() === 1;
     const mods = r.readUInt32();
     r.readOsuString(); // lifebar
-    r.skip(8); // timestamp int64
+    const replayDate = r.readInt64TicksToDate();
 
     const lzmaLen = r.readUInt32();
     if (lzmaLen === 0) {
@@ -599,6 +633,7 @@
       maxCombo,
       perfect,
       mods,
+      replayDate,
       modList: decodeMods(mods),
       isMirror: (mods & 1073741824) !== 0,
       isDt: (mods & 64) !== 0 || (mods & 512) !== 0,
@@ -931,6 +966,7 @@
             keys: null,
             hitPosition: null,
             columnWidth: null,
+            flipWhenUpsideDown: true, // osu!mania default is 1
             props: {},
           };
         } else {
@@ -959,6 +995,9 @@
         } else if (keyLower === 'hitposition') {
           const hp = parseFloat(val);
           if (Number.isFinite(hp)) currentMania.hitPosition = hp;
+        } else if (keyLower === 'flipwhenupsidedown') {
+          const fl = parseInt(val, 10);
+          if (Number.isFinite(fl)) currentMania.flipWhenUpsideDown = fl !== 0;
         } else if (keyLower === 'columnwidth') {
           const nums = val
             .split(',')
@@ -1167,6 +1206,7 @@
     activeOskSkin = {
       keyCount,
       hasManiaBlock: Boolean(block),
+      flipWhenUpsideDown: block ? block.flipWhenUpsideDown : true,
       lanes,
     };
 
@@ -1227,6 +1267,10 @@
       bgObjectUrl = null;
     }
     bgImage = null;
+    if (el.heroBanner && el.heroBg) {
+      el.heroBanner.dataset.hasBg = 'false';
+      el.heroBg.style.backgroundImage = '';
+    }
     el.audioControls.classList.add('hidden');
     el.bgDimWrap.classList.add('hidden');
   }
@@ -1268,6 +1312,10 @@
           img.onload = () => {
             bgImage = img;
             el.bgDimWrap.classList.remove('hidden');
+            if (el.heroBanner && el.heroBg) {
+              el.heroBg.style.backgroundImage = `url("${bgObjectUrl}")`;
+              el.heroBanner.dataset.hasBg = 'true';
+            }
             drawReplayCanvas();
           };
           img.src = bgObjectUrl;
@@ -2136,14 +2184,15 @@
               ctx.fillRect(cx - fbW / 2, topY, fbW, Math.max(3, botY - topY));
             }
 
-            // Tail
+            // Tail (Flip vertically on Downscroll when FlipWhenUpsideDown == 1; normal on Upscroll)
             if (tailImg && tailImg.complete && tailImg.naturalWidth > 0) {
               const tailH = Math.min(
                 laneW * 1.5,
                 Math.max(6, drawW * (tailImg.naturalHeight / tailImg.naturalWidth))
               );
+              const shouldFlipTail = isDown && activeOskSkin.flipWhenUpsideDown;
               ctx.save();
-              if (!isDown) {
+              if (shouldFlipTail) {
                 ctx.translate(cx, yTail);
                 ctx.scale(1, -1);
                 ctx.drawImage(tailImg, -drawW / 2, -tailH / 2, drawW, tailH);
@@ -2621,35 +2670,9 @@
     }
     syncScrubberUi();
 
-    // Header Metadata
-    if (parsedOsu) {
-      const mapLabel = parsedOsu.artist
-        ? `${parsedOsu.artist} - ${parsedOsu.title}`
-        : parsedOsu.title;
-      el.titleHeading.textContent = `${parsedOsr.playerName} · ${mapLabel}`;
-      const diffStr = parsedOsu.version ? `[${parsedOsu.version}] · ` : '';
-      el.metaSubtitle.textContent = `${diffStr}Score ${parsedOsr.score.toLocaleString()} · Max Combo ${parsedOsr.maxCombo}x · ${parsedOsr.nGeki}/${parsedOsr.n300}/${parsedOsr.nKatu}/${parsedOsr.n100}/${parsedOsr.n50}/${parsedOsr.nMiss}`;
-      const sourceTag = oszContext ? '.osz' : '.osu';
-      el.osuBadge.textContent = parsedOsr.isMirror ? `${sourceTag} + Mirror` : `${sourceTag} Aktif`;
-      el.osuBadge.classList.remove('hidden');
-      el.legendOsu.classList.remove('hidden');
-      el.keyOverrideWrap.classList.add('hidden');
-    } else {
-      el.titleHeading.textContent = parsedOsr.playerName;
-      el.metaSubtitle.textContent = `Score ${parsedOsr.score.toLocaleString()} · Max Combo ${parsedOsr.maxCombo}x · ${parsedOsr.nGeki}/${parsedOsr.n300}/${parsedOsr.nKatu}/${parsedOsr.n100}/${parsedOsr.n50}/${parsedOsr.nMiss}`;
-      el.osuBadge.classList.add('hidden');
-      el.legendOsu.classList.add('hidden');
-      el.keyOverrideWrap.classList.remove('hidden');
-      el.keyOverrideGroup.querySelectorAll('.seg-btn').forEach((b) => {
-        b.classList.toggle('active', Number(b.dataset.rkeys) === analysis.keyCount);
-      });
-    }
-
+    // Hero Banner Metadata (Song Title, Artist, Creator, Difficulty, Chips)
+    renderBeatmapHeroBanner();
     renderDifficultySelector();
-    renderBeatmapInfoCard();
-
-    el.modsBadge.textContent = parsedOsr.modList.join('');
-    el.keysBadge.textContent = `${analysis.keyCount}K`;
 
     const isOddCenter = analysis.keyCount % 2 === 1 && getCenterAssignFn() === 'center';
     el.legendCenter.classList.toggle('hidden', !isOddCenter);
@@ -2675,8 +2698,9 @@
     el.bgDimVal.textContent = `${prefs.bgDim}%`;
     syncAudioControlsUi();
 
-    // Render Score & Judgment Summary Card + OD Simulator
+    // Render Score Summary, Pattern Density Breakdown & OD Simulator
     renderScoreSummaryCard();
+    renderPatternDensityPanel();
     resetOdSimulatorToMap(false);
     renderOdSimulator();
 
@@ -2779,16 +2803,42 @@
       grade = 'C';
     }
 
-    return { nMax, n300, n200, n100, n50, nMiss, totalNotes, accuracy, grade };
+    let maRatioStr = '—';
+    if (n300 === 0 && nMax > 0) {
+      maRatioStr = '∞ : 1';
+    } else if (n300 > 0) {
+      maRatioStr = `${(nMax / n300).toFixed(2)} : 1`;
+    }
+
+    return { nMax, n300, n200, n100, n50, nMiss, totalNotes, accuracy, grade, maRatioStr };
+  }
+
+  function formatReplayDate(date) {
+    if (!(date instanceof Date) || Number.isNaN(date.getTime())) return 'Tanggal tidak tercatat';
+    try {
+      return new Intl.DateTimeFormat('id-ID', {
+        day: '2-digit',
+        month: 'short',
+        year: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+      }).format(date);
+    } catch {
+      return date.toLocaleString();
+    }
   }
 
   function renderScoreSummaryCard() {
     if (!parsedOsr) return;
     const s = computeManiaScoreSummary(parsedOsr);
 
+    el.repPlayerName.textContent = parsedOsr.playerName;
+    el.repReplayDate.textContent = formatReplayDate(parsedOsr.replayDate);
+
     el.gradeBadge.textContent = s.grade;
     el.gradeBadge.dataset.grade = s.grade;
     el.statAccuracy.textContent = `${s.accuracy.toFixed(2)}%`;
+    el.statMaRatio.textContent = s.maRatioStr;
 
     el.statScore.textContent = parsedOsr.score.toLocaleString();
     el.statCombo.textContent = `${parsedOsr.maxCombo.toLocaleString()}x`;
@@ -2818,60 +2868,190 @@
   }
 
   /* ========================================================================
-     Beatmap Info Card & OD / Judgement Simulator (Re-Judge Engine)
+     Beatmap Hero Banner, Pattern & Density Breakdown, and OD Simulator
      ======================================================================== */
   function formatOdHp(val) {
     if (!Number.isFinite(val)) return '—';
     return Number.isInteger(val) ? String(val) : val.toFixed(1);
   }
 
-  function renderBeatmapInfoCard() {
-    if (!parsedOsu) {
-      el.beatmapCard.classList.add('hidden');
+  function renderBeatmapHeroBanner() {
+    if (!parsedOsr || !analysis) return;
+
+    el.keysBadge.textContent = `${analysis.keyCount}K`;
+    el.modsBadge.textContent = parsedOsr.modList.join('');
+
+    if (parsedOsu) {
+      el.titleHeading.textContent = parsedOsu.title || parsedOsr.playerName;
+
+      const subParts = [];
+      if (parsedOsu.artist) subParts.push(parsedOsu.artist);
+      if (parsedOsu.creator) subParts.push(`mapped by ${parsedOsu.creator}`);
+      el.heroArtistCreator.textContent = subParts.length ? subParts.join(' · ') : 'osu!mania Beatmap';
+
+      if (parsedOsu.version) {
+        el.heroDiffPill.textContent = `[${parsedOsu.version}]`;
+        el.heroDiffPill.classList.remove('hidden');
+      } else {
+        el.heroDiffPill.classList.add('hidden');
+      }
+
+      el.bmInfoOd.textContent = `OD ${formatOdHp(parsedOsu.od)}`;
+      el.bmInfoHp.textContent = `HP ${formatOdHp(parsedOsu.hp)}`;
+      el.bmInfoOd.classList.remove('hidden');
+      el.bmInfoHp.classList.remove('hidden');
+
+      const rate = parsedOsr.isDt ? 1.5 : parsedOsr.isHt ? 0.75 : 1.0;
+      const b = parsedOsu.bpmStats;
+      if (b && b.mainBpm !== null) {
+        const mainScaled = Math.round(b.mainBpm * rate);
+        const minScaled = Math.round(b.minBpm * rate);
+        const maxScaled = Math.round(b.maxBpm * rate);
+        el.bmInfoBpm.textContent =
+          minScaled === maxScaled
+            ? `${mainScaled} BPM`
+            : `${mainScaled} BPM (${minScaled}–${maxScaled})`;
+        el.bmInfoBpm.classList.remove('hidden');
+      } else {
+        el.bmInfoBpm.classList.add('hidden');
+      }
+
+      const durScaled = (parsedOsu.mapDurationMs || 0) / rate;
+      el.bmInfoDuration.textContent = formatClock(durScaled, false);
+      el.bmInfoDuration.classList.remove('hidden');
+
+      const sourceTag = oszContext ? '.osz' : '.osu';
+      el.osuBadge.textContent = parsedOsr.isMirror ? `${sourceTag} + MR` : sourceTag;
+      el.osuBadge.classList.remove('hidden');
+      el.legendOsu.classList.remove('hidden');
+      el.keyOverrideWrap.classList.add('hidden');
+    } else {
+      el.titleHeading.textContent = `${parsedOsr.playerName} — Replay`;
+      el.heroArtistCreator.textContent = 'Upload file .osu / .osz untuk info beatmap, pattern density & OD simulator';
+      el.heroDiffPill.classList.add('hidden');
+      el.bmInfoOd.classList.add('hidden');
+      el.bmInfoHp.classList.add('hidden');
+      el.bmInfoBpm.classList.add('hidden');
+      el.bmInfoDuration.classList.add('hidden');
+      el.osuBadge.classList.add('hidden');
+      el.legendOsu.classList.add('hidden');
+      el.keyOverrideWrap.classList.remove('hidden');
+      el.keyOverrideGroup.querySelectorAll('.seg-btn').forEach((b) => {
+        b.classList.toggle('active', Number(b.dataset.rkeys) === analysis.keyCount);
+      });
+    }
+  }
+
+  function computePatternDensity(notes, timeRate) {
+    if (!notes || notes.length === 0) return null;
+
+    const totalNotes = notes.length;
+    let lnCount = 0;
+
+    // Group simultaneous notes into chord rows (tolerance <= 3ms for osu! timing rounding)
+    const rows = [];
+    let currentRowTime = notes[0].time;
+    let currentRowSize = 0;
+
+    // Track last note time per lane for fast same-column jack detection (< 180ms real-time)
+    const lastTimeByLane = new Map();
+    let jackHits = 0;
+
+    for (let i = 0; i < totalNotes; i++) {
+      const n = notes[i];
+      if (n.isLn) lnCount += 1;
+
+      if (Math.abs(n.time - currentRowTime) <= 3) {
+        currentRowSize += 1;
+      } else {
+        rows.push(currentRowSize);
+        currentRowTime = n.time;
+        currentRowSize = 1;
+      }
+
+      const prevLaneTime = lastTimeByLane.get(n.lane);
+      if (prevLaneTime !== undefined) {
+        const dtReal = (n.time - prevLaneTime) / timeRate;
+        if (dtReal > 0 && dtReal < 180) {
+          jackHits += 1;
+        }
+      }
+      lastTimeByLane.set(n.lane, n.time);
+    }
+    if (currentRowSize > 0) rows.push(currentRowSize);
+
+    let singleRows = 0;
+    let jumpRows = 0;
+    let handRows = 0;
+    for (let i = 0; i < rows.length; i++) {
+      if (rows[i] <= 1) singleRows += 1;
+      else if (rows[i] === 2) jumpRows += 1;
+      else handRows += 1;
+    }
+
+    const totalRows = Math.max(1, rows.length);
+    const singlePct = (singleRows / totalRows) * 100;
+    const jumpPct = (jumpRows / totalRows) * 100;
+    const handPct = (handRows / totalRows) * 100;
+    const lnPct = (lnCount / totalNotes) * 100;
+    const jackPct = (jackHits / totalNotes) * 100;
+
+    // Avg NPS & Peak NPS (1.0s real-time sliding window via O(N) two-pointer)
+    const firstT = notes[0].time;
+    const lastT = notes[totalNotes - 1].time;
+    const spanSec = Math.max(0.5, (lastT - firstT) / 1000 / timeRate);
+    const avgNps = totalNotes / spanSec;
+
+    const winSongMs = 1000 * timeRate;
+    let peakCount = 0;
+    let left = 0;
+    for (let right = 0; right < totalNotes; right++) {
+      while (notes[right].time - notes[left].time > winSongMs) {
+        left += 1;
+      }
+      const c = right - left + 1;
+      if (c > peakCount) peakCount = c;
+    }
+
+    return {
+      singlePct,
+      jumpPct,
+      handPct,
+      lnPct,
+      jackPct,
+      avgNps,
+      peakNps: peakCount,
+    };
+  }
+
+  function renderPatternDensityPanel() {
+    if (!analysis || !analysis.hasOsu || !analysis.notes || !parsedOsr) {
+      el.patternPanel.classList.add('hidden');
       return;
     }
 
-    el.beatmapCard.classList.remove('hidden');
-    const titleStr = parsedOsu.artist
-      ? `${parsedOsu.artist} - ${parsedOsu.title}`
-      : parsedOsu.title;
-    el.bmInfoTitle.textContent = titleStr;
-    el.bmInfoDiff.textContent = parsedOsu.version ? `[${parsedOsu.version}]` : '';
-
-    el.bmInfoKeys.textContent = `${parsedOsu.keyCount}K`;
-    el.bmInfoOd.textContent = `OD ${formatOdHp(parsedOsu.od)}`;
-    el.bmInfoHp.textContent = `HP ${formatOdHp(parsedOsu.hp)}`;
-
-    // BPM chip (with Min-Max range if BPM changes, plus DT/HT rate scaling)
-    const rate = parsedOsr && parsedOsr.isDt ? 1.5 : parsedOsr && parsedOsr.isHt ? 0.75 : 1.0;
-    const b = parsedOsu.bpmStats;
-    if (b && b.mainBpm !== null) {
-      const mainScaled = Math.round(b.mainBpm * rate);
-      const minScaled = Math.round(b.minBpm * rate);
-      const maxScaled = Math.round(b.maxBpm * rate);
-      const rateTag = rate === 1.5 ? ' (DT)' : rate === 0.75 ? ' (HT)' : '';
-      el.bmInfoBpm.textContent =
-        minScaled === maxScaled
-          ? `${mainScaled} BPM${rateTag}`
-          : `${mainScaled} BPM (${minScaled}–${maxScaled})${rateTag}`;
-    } else {
-      el.bmInfoBpm.textContent = '— BPM';
+    const rate = parsedOsr.isDt ? 1.5 : parsedOsr.isHt ? 0.75 : 1.0;
+    const pd = computePatternDensity(analysis.notes, rate);
+    if (!pd) {
+      el.patternPanel.classList.add('hidden');
+      return;
     }
 
-    // LN Ratio chip
-    const lnPct = parsedOsu.lnRatioPct || 0;
-    const lnRounded = Math.round(lnPct);
-    if (lnPct < 15) {
-      el.bmInfoLn.textContent = `Rice (${lnRounded}% LN)`;
-    } else if (lnPct >= 65) {
-      el.bmInfoLn.textContent = `${lnRounded}% LN`;
-    } else {
-      el.bmInfoLn.textContent = `Hybrid (${lnRounded}% LN)`;
-    }
+    el.patternPanel.classList.remove('hidden');
+    el.patAvgNps.textContent = pd.avgNps.toFixed(1);
+    el.patPeakNps.textContent = pd.peakNps.toFixed(1);
 
-    // Map duration scaled by DT/HT
-    const durScaled = (parsedOsu.mapDurationMs || 0) / rate;
-    el.bmInfoDuration.textContent = formatClock(durScaled, false);
+    const setRow = (pctEl, barEl, val) => {
+      const clamped = Math.min(100, Math.max(0, val));
+      pctEl.textContent = `${clamped.toFixed(1)}%`;
+      barEl.style.width = `${clamped.toFixed(1)}%`;
+    };
+
+    setRow(el.patSinglePct, el.patSingleBar, pd.singlePct);
+    setRow(el.patJumpPct, el.patJumpBar, pd.jumpPct);
+    setRow(el.patHandPct, el.patHandBar, pd.handPct);
+    setRow(el.patLnPct, el.patLnBar, pd.lnPct);
+    setRow(el.patJackPct, el.patJackBar, pd.jackPct);
   }
 
   function getActiveSimWindows() {
@@ -3339,7 +3519,7 @@
     el.osuFileStatus.textContent =
       'Upload .osu atau .osz (otomatis ekstrak diff, lagu audio & background)';
     el.diffRow.classList.add('hidden');
-    el.beatmapCard.classList.add('hidden');
+    el.patternPanel.classList.add('hidden');
     el.odSimPanel.classList.add('hidden');
     clearError();
     el.workspace.classList.add('hidden');
