@@ -4,7 +4,7 @@
   /* ========================================================================
      Constants & Defaults
      ======================================================================== */
-  const STORAGE_KEY = 'pelab_pengukuran_v2';
+  const STORAGE_KEY = 'pelab_pengukuran_v3';
 
   const DEFAULT_KEYBINDS = {
     4: ['KeyD', 'KeyF', 'KeyJ', 'KeyK'],
@@ -21,10 +21,32 @@
     lnCount: [20, 40, 60],
   };
 
-  const LN_VISUAL_TOLERANCE_MS = 25; // Green target zone on keybar (±25ms)
-  const LN_ACC_TOLERANCE_MS = 30;    // Accuracy window (±30ms)
-  const LN_PERFECT_MS = 15;          // "PERFECT" feedback window (±15ms)
-  const LN_BAR_SCALE_MULTIPLIER = 1.5;
+  const LN_SCROLL_SPEEDS = {
+    slow: { pxPerSec: 300, label: 'Pelan' },
+    medium: { pxPerSec: 460, label: 'Sedang' },
+    fast: { pxPerSec: 660, label: 'Cepat' },
+  };
+
+  const LN_PATTERN_LABELS = {
+    single: 'Single LN',
+    alternating: 'Alternating',
+    staggered: 'Staggered',
+  };
+
+  const SFX_PATHS = {
+    hit: './sfx/drum-hitnormal.wav',
+    miss: './sfx/combobreak.ogg',
+    retry: './sfx/pause-retry.wav',
+  };
+
+  const LN_LEAD_IN_MS = 950;
+  const LN_HEAD_WINDOW_MS = 160;
+  const LN_MISS_CUTOFF_MS = 170;
+  const LN_MAX_LATE_HOLD_MS = 185;
+  const LN_VISUAL_TOLERANCE_MS = 25;
+  const LN_ACC_TOLERANCE_MS = 30;
+  const LN_PERFECT_MS = 15;
+  const LN_SEVERE_OFFSET_MS = 110;
 
   const POST_TEST_COOLDOWN_MS = 800;
   const LIVE_CHART_WINDOW_MS = 1000;
@@ -47,6 +69,19 @@
   let activeHolds = new Map(); // code -> { downTime, lane }
   let pressedCodes = new Set();
 
+  // Stage canvas alignment cache & animation
+  let laneRects = []; // [{ x, w }] aligned to keycaps
+  let stageRafId = null;
+
+  // Time/Clicks Key Overlay Trail segments
+  let trailSegments = []; // { lane, hand, startTime, endTime }
+  let activeTrailSegs = new Map(); // code -> segment
+
+  // Vertical LN Receptor Lane state
+  let lnNotes = []; // generated notes for current LN session
+  let activeLnNotes = new Map(); // code -> note object
+  let lnFeedbacks = []; // { lane, text, grade, bornAt }
+
   let rafId = null;
   let endTimerId = null;
   let toastTimerId = null;
@@ -54,11 +89,17 @@
   let cooldownUntil = 0;
 
   let lastLiveSampleMs = -1;
-  let liveChartPoints = []; // { t, left, right }
+  let liveChartPoints = [];
 
   let chartInstance = null;
   let lastResult = null;
+
+  // Audio state (Web Audio decoded buffers + HTMLAudio fallback for file://)
   let audioCtx = null;
+  const audioBuffers = new Map();
+  let sfxLoadStarted = false;
+  let useHtmlAudioFallback = false;
+  const htmlAudioPools = new Map();
 
   /* ========================================================================
      DOM Elements
@@ -79,6 +120,8 @@
     customTargetUnit: document.getElementById('customTargetUnit'),
 
     lnSettingsRow: document.getElementById('lnSettingsRow'),
+    lnPatternGroup: document.getElementById('lnPatternGroup'),
+    lnScrollSpeedGroup: document.getElementById('lnScrollSpeedGroup'),
     lnHoldPresetGroup: document.getElementById('lnHoldPresetGroup'),
     customLnHoldInput: document.getElementById('customLnHoldInput'),
     lnCountPresetGroup: document.getElementById('lnCountPresetGroup'),
@@ -107,6 +150,14 @@
     hudUrLabel: document.getElementById('hudUrLabel'),
     hudUr: document.getElementById('hudUr'),
     testProgressFill: document.getElementById('testProgressFill'),
+
+    stageModeTitle: document.getElementById('stageModeTitle'),
+    trailSpeedControl: document.getElementById('trailSpeedControl'),
+    trailSpeedSlider: document.getElementById('trailSpeedSlider'),
+    trailSpeedValue: document.getElementById('trailSpeedValue'),
+    lnStageBadge: document.getElementById('lnStageBadge'),
+    laneCanvasBox: document.getElementById('laneCanvasBox'),
+    laneCanvas: document.getElementById('laneCanvas'),
 
     keyVisualizer: document.getElementById('keyVisualizer'),
     legendCenter: document.getElementById('legendCenter'),
@@ -166,66 +217,129 @@
   };
 
   /* ========================================================================
-     Web Audio API Hitsound (Zero External Files)
+     SFX Audio Engine (Uses ./sfx/ files via Web Audio API + HTMLAudio Fallback)
      ======================================================================== */
-  function getAudioContext() {
+  function initHtmlAudioPools() {
+    if (htmlAudioPools.size > 0) return;
+    const poolSizes = { hit: 8, miss: 2, retry: 2 };
+    for (const [key, src] of Object.entries(SFX_PATHS)) {
+      const size = poolSizes[key] || 2;
+      const list = [];
+      for (let i = 0; i < size; i++) {
+        const a = new Audio(src);
+        a.preload = 'auto';
+        list.push(a);
+      }
+      htmlAudioPools.set(key, { list, idx: 0 });
+    }
+  }
+
+  function ensureAudioReady() {
     if (!audioCtx) {
       const AudioCtor = window.AudioContext || window.webkitAudioContext;
-      if (!AudioCtor) return null;
-      try {
-        audioCtx = new AudioCtor();
-      } catch {
-        return null;
+      if (AudioCtor) {
+        try {
+          audioCtx = new AudioCtor();
+        } catch {
+          useHtmlAudioFallback = true;
+        }
+      } else {
+        useHtmlAudioFallback = true;
       }
     }
+
     if (audioCtx && audioCtx.state === 'suspended') {
       audioCtx.resume().catch(() => {});
     }
-    return audioCtx;
+
+    if (!sfxLoadStarted) {
+      sfxLoadStarted = true;
+      initHtmlAudioPools();
+      if (!useHtmlAudioFallback && audioCtx) {
+        preloadSfxBuffers();
+      }
+    }
   }
 
-  function playHitSound(kind) {
+  async function preloadSfxBuffers() {
+    const entries = Object.entries(SFX_PATHS);
+    await Promise.all(
+      entries.map(async ([key, url]) => {
+        try {
+          const resp = await fetch(url);
+          if (!resp.ok) throw new Error('HTTP error');
+          const arrBuf = await resp.arrayBuffer();
+          const decoded = await audioCtx.decodeAudioData(arrBuf);
+          audioBuffers.set(key, decoded);
+        } catch {
+          // Likely file:// CORS restriction — seamlessly use HTMLAudio pool
+          useHtmlAudioFallback = true;
+        }
+      })
+    );
+  }
+
+  function playSfx(kind) {
     if (!config.soundEnabled) return;
-    const ctx = getAudioContext();
-    if (!ctx) return;
+    ensureAudioReady();
 
-    const now = ctx.currentTime;
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
+    let key = 'hit';
+    let volume = 0.62;
+    let rate = 1.0;
 
-    if (kind === 'down') {
-      // Crisp short mechanical-style tick on keydown
-      osc.type = 'triangle';
-      osc.frequency.setValueAtTime(760, now);
-      osc.frequency.exponentialRampToValueAtTime(260, now + 0.022);
-      gain.gain.setValueAtTime(0.13, now);
-      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.024);
-      osc.connect(gain);
-      gain.connect(ctx.destination);
-      osc.start(now);
-      osc.stop(now + 0.026);
+    if (kind === 'hit') {
+      key = 'hit';
+      volume = 0.62;
+      rate = 1.0;
+    } else if (kind === 'release') {
+      key = 'hit';
+      volume = 0.3;
+      rate = 1.24;
     } else if (kind === 'perfect') {
-      // Slightly brighter subtle release tick on LN perfect
-      osc.type = 'sine';
-      osc.frequency.setValueAtTime(640, now);
-      osc.frequency.exponentialRampToValueAtTime(880, now + 0.022);
-      gain.gain.setValueAtTime(0.09, now);
-      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.026);
-      osc.connect(gain);
-      gain.connect(ctx.destination);
-      osc.start(now);
-      osc.stop(now + 0.028);
-    } else {
-      // Distinct softer higher-pitched tick on keyup release
-      osc.type = 'sine';
-      osc.frequency.setValueAtTime(520, now);
-      osc.frequency.exponentialRampToValueAtTime(360, now + 0.018);
-      gain.gain.setValueAtTime(0.075, now);
-      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.02);
-      osc.connect(gain);
-      gain.connect(ctx.destination);
-      osc.start(now);
-      osc.stop(now + 0.022);
+      key = 'hit';
+      volume = 0.42;
+      rate = 1.38;
+    } else if (kind === 'miss') {
+      key = 'miss';
+      volume = 0.48;
+      rate = 1.0;
+    } else if (kind === 'retry') {
+      key = 'retry';
+      volume = 0.5;
+      rate = 1.0;
+    }
+
+    const buf = audioBuffers.get(key);
+    if (!useHtmlAudioFallback && audioCtx && buf) {
+      try {
+        const src = audioCtx.createBufferSource();
+        const gain = audioCtx.createGain();
+        src.buffer = buf;
+        src.playbackRate.value = rate;
+        gain.gain.value = volume;
+        src.connect(gain);
+        gain.connect(audioCtx.destination);
+        src.start(0);
+        return;
+      } catch {
+        // Fallback below
+      }
+    }
+
+    // Fallback via pooled HTMLAudioElement
+    initHtmlAudioPools();
+    const pool = htmlAudioPools.get(key);
+    if (!pool) return;
+    const audio = pool.list[pool.idx];
+    pool.idx = (pool.idx + 1) % pool.list.length;
+    try {
+      audio.pause();
+      audio.currentTime = 0;
+      audio.volume = volume;
+      audio.playbackRate = rate;
+      audio.play().catch(() => {});
+    } catch {
+      // Ignore autoplay errors
     }
   }
 
@@ -253,6 +367,9 @@
       testType: 'time', // 'time' | 'clicks' | 'ln'
       targetTime: 10,
       targetClicks: 100,
+      trailSpeed: 360,
+      lnPattern: 'single', // 'single' | 'alternating' | 'staggered'
+      lnScrollSpeed: 'medium', // 'slow' | 'medium' | 'fast'
       lnTargetHold: 250,
       lnTargetCount: 20,
       centerAssign: 'center', // 'left' | 'center' | 'right'
@@ -260,7 +377,10 @@
     };
 
     try {
-      const raw = localStorage.getItem(STORAGE_KEY) || localStorage.getItem('pelab_pengukuran_v1');
+      const raw =
+        localStorage.getItem(STORAGE_KEY) ||
+        localStorage.getItem('pelab_pengukuran_v2') ||
+        localStorage.getItem('pelab_pengukuran_v1');
       if (!raw) return fallback;
       const parsed = JSON.parse(raw);
 
@@ -281,6 +401,13 @@
         testType: ['time', 'clicks', 'ln'].includes(parsed.testType) ? parsed.testType : fallback.testType,
         targetTime: clampNumber(parsed.targetTime, 1, 300, fallback.targetTime),
         targetClicks: clampNumber(parsed.targetClicks, 1, 10000, fallback.targetClicks),
+        trailSpeed: clampNumber(parsed.trailSpeed, 180, 700, fallback.trailSpeed),
+        lnPattern: ['single', 'alternating', 'staggered'].includes(parsed.lnPattern)
+          ? parsed.lnPattern
+          : fallback.lnPattern,
+        lnScrollSpeed: ['slow', 'medium', 'fast'].includes(parsed.lnScrollSpeed)
+          ? parsed.lnScrollSpeed
+          : fallback.lnScrollSpeed,
         lnTargetHold: clampNumber(parsed.lnTargetHold, 50, 3000, fallback.lnTargetHold),
         lnTargetCount: clampNumber(parsed.lnTargetCount, 4, 500, fallback.lnTargetCount),
         centerAssign: ['left', 'center', 'right'].includes(parsed.centerAssign)
@@ -314,16 +441,19 @@
     return {
       startTime: 0,
       endTime: 0,
-      taps: [], // { time, lane, hand }
+      taps: [],
       allTimes: [],
       handTimes: { left: [], right: [], center: [] },
       keyCounts: Array(keyCount).fill(0),
       keyHoldTimes: Array.from({ length: keyCount }, () => []),
-      // LN mode tracking
+      // LN Release stats
       lnReleases: [], // { index, time, lane, hand, holdMs, offsetMs }
       lnOffsetsAll: [],
       lnOffsetsHand: { left: [], right: [], center: [] },
       keyLnOffsets: Array.from({ length: keyCount }, () => []),
+      lnMisses: 0,
+      lnHandMisses: { left: 0, right: 0, center: 0 },
+      keyLnMisses: Array(keyCount).fill(0),
     };
   }
 
@@ -412,6 +542,7 @@
     el.themeLabel.textContent = theme === 'dark' ? 'Dark' : 'Light';
     saveConfig();
     drawLiveKpsCanvas();
+    drawStageCanvas(performance.now());
     if (lastResult) {
       renderResultChart(lastResult);
     }
@@ -425,15 +556,13 @@
   }
 
   /* ========================================================================
-     UI Rendering: Controls & Visualizer
+     UI Rendering: Controls, Visualizer & Stage Geometry
      ======================================================================== */
   function renderControls() {
-    // Key Mode
     el.keyModeGroup.querySelectorAll('.seg-btn').forEach((btn) => {
       btn.classList.toggle('active', Number(btn.dataset.keys) === config.keyMode);
     });
 
-    // Test Type
     el.testTypeGroup.querySelectorAll('.seg-btn').forEach((btn) => {
       btn.classList.toggle('active', btn.dataset.type === config.testType);
     });
@@ -443,6 +572,16 @@
     el.lnSettingsRow.classList.toggle('hidden', !isLn);
     el.liveChartWrap.classList.toggle('hidden', isLn);
     el.legendLnZone.classList.toggle('hidden', !isLn);
+
+    // Stage toolbar & canvas height mode
+    el.laneCanvasBox.classList.toggle('mode-ln', isLn);
+    el.laneCanvasBox.classList.toggle('mode-trail', !isLn);
+    el.stageModeTitle.textContent = isLn ? 'Vertical Receptor Lane (Downscroll)' : 'Key Overlay Trail';
+    el.trailSpeedControl.classList.toggle('hidden', isLn);
+    el.lnStageBadge.classList.toggle('hidden', !isLn);
+
+    el.trailSpeedSlider.value = String(config.trailSpeed);
+    el.trailSpeedValue.textContent = `${config.trailSpeed} px/s`;
 
     if (!isLn) {
       const isTime = config.testType === 'time';
@@ -471,7 +610,17 @@
         customWrap.classList.add('active');
       }
     } else {
-      // LN Hold presets & custom
+      // Pattern
+      el.lnPatternGroup.querySelectorAll('.seg-btn').forEach((btn) => {
+        btn.classList.toggle('active', btn.dataset.pattern === config.lnPattern);
+      });
+
+      // Scroll Speed
+      el.lnScrollSpeedGroup.querySelectorAll('.seg-btn').forEach((btn) => {
+        btn.classList.toggle('active', btn.dataset.speed === config.lnScrollSpeed);
+      });
+
+      // Hold preset & custom
       const isHoldPreset = PRESETS.lnHold.includes(config.lnTargetHold);
       el.lnHoldPresetGroup.querySelectorAll('.seg-btn').forEach((btn) => {
         btn.classList.toggle('active', Number(btn.dataset.hold) === config.lnTargetHold);
@@ -485,7 +634,7 @@
         holdWrap.classList.add('active');
       }
 
-      // LN Count presets & custom
+      // Count preset & custom
       const isCountPreset = PRESETS.lnCount.includes(config.lnTargetCount);
       el.lnCountPresetGroup.querySelectorAll('.seg-btn').forEach((btn) => {
         btn.classList.toggle('active', Number(btn.dataset.lncount) === config.lnTargetCount);
@@ -498,6 +647,9 @@
         el.customLnCountInput.value = String(config.lnTargetCount);
         countWrap.classList.add('active');
       }
+
+      const speedMeta = LN_SCROLL_SPEEDS[config.lnScrollSpeed] || LN_SCROLL_SPEEDS.medium;
+      el.lnStageBadge.textContent = `${LN_PATTERN_LABELS[config.lnPattern]} · ${speedMeta.label} · ${config.lnTargetHold}ms`;
     }
 
     // Odd-key center option (5K & 7K)
@@ -516,15 +668,7 @@
 
   function renderVisualizer() {
     const binds = getDisplayedKeybinds();
-    const isLn = config.testType === 'ln';
     const frag = document.createDocumentFragment();
-
-    // Calculate Target Zone position on LN bar
-    const maxBarMs = config.lnTargetHold * LN_BAR_SCALE_MULTIPLIER;
-    const targetPct = (config.lnTargetHold / maxBarMs) * 100;
-    const zoneStartPct = Math.max(0, ((config.lnTargetHold - LN_VISUAL_TOLERANCE_MS) / maxBarMs) * 100);
-    const zoneEndPct = Math.min(100, ((config.lnTargetHold + LN_VISUAL_TOLERANCE_MS) / maxBarMs) * 100);
-    const zoneWidthPct = Math.max(2, zoneEndPct - zoneStartPct);
 
     binds.forEach((code, idx) => {
       const hand = getHandForLane(idx);
@@ -532,14 +676,9 @@
       slot.className = 'keycap-slot';
       slot.dataset.lane = String(idx);
 
-      const feedback = document.createElement('span');
-      feedback.className = 'keycap-feedback';
-      feedback.setAttribute('aria-hidden', 'true');
-      slot.appendChild(feedback);
-
       const btn = document.createElement('button');
       btn.type = 'button';
-      btn.className = `keycap${isLn ? ' ln-mode' : ''}`;
+      btn.className = 'keycap';
       btn.dataset.lane = String(idx);
       btn.dataset.code = code;
       btn.dataset.hand = hand;
@@ -562,18 +701,8 @@
         }
       }
 
-      const meterHtml = isLn
-        ? `
-          <div class="ln-meter" aria-hidden="true">
-            <div class="ln-meter-zone" style="left:${zoneStartPct.toFixed(1)}%;width:${zoneWidthPct.toFixed(1)}%"></div>
-            <div class="ln-meter-target" style="left:${targetPct.toFixed(1)}%"></div>
-            <div class="ln-meter-fill" data-zone="early" style="width:0%"></div>
-          </div>
-        `
-        : '<span class="keycap-bar" aria-hidden="true"></span>';
-
       btn.innerHTML = `
-        ${meterHtml}
+        <span class="keycap-bar" aria-hidden="true"></span>
         <span class="keycap-label">${escapeHtml(displayLabel)}</span>
         <span class="keycap-meta">
           <span class="keycap-hand">${getHandShortLabel(hand)}</span>
@@ -597,6 +726,28 @@
     el.keyVisualizer.innerHTML = '';
     el.keyVisualizer.appendChild(frag);
     el.setKeybindBtn.classList.toggle('active', appState === 'rebinding' && rebindMode === 'sequential');
+
+    // Measure keycap X coordinates after DOM layout so canvas columns stay pixel-aligned
+    requestAnimationFrame(() => {
+      measureLaneRects();
+      drawStageCanvas(performance.now());
+    });
+  }
+
+  function measureLaneRects() {
+    const canvas = el.laneCanvas;
+    if (!canvas) return;
+    const canvasRect = canvas.getBoundingClientRect();
+    if (canvasRect.width <= 0) return;
+
+    const caps = el.keyVisualizer.querySelectorAll('.keycap');
+    laneRects = Array.from(caps).map((cap) => {
+      const r = cap.getBoundingClientRect();
+      return {
+        x: r.left - canvasRect.left,
+        w: r.width,
+      };
+    });
   }
 
   function updateKeycapVisual(laneIndex, isPressed) {
@@ -607,60 +758,6 @@
     if (countEl) {
       countEl.textContent = String(session.keyCounts[laneIndex] || 0);
     }
-    if (!isPressed && config.testType === 'ln') {
-      resetKeycapLnMeter(cap);
-    }
-  }
-
-  function resetKeycapLnMeter(cap) {
-    if (!cap) return;
-    delete cap.dataset.lnZone;
-    const fill = cap.querySelector('.ln-meter-fill');
-    if (fill) {
-      fill.style.width = '0%';
-      fill.dataset.zone = 'early';
-    }
-  }
-
-  function updateLnHoldMeters(now) {
-    if (config.testType !== 'ln') return;
-    const targetHold = config.lnTargetHold;
-    const maxBarMs = targetHold * LN_BAR_SCALE_MULTIPLIER;
-
-    for (const hold of activeHolds.values()) {
-      const cap = el.keyVisualizer.querySelector(`.keycap[data-lane="${hold.lane}"]`);
-      if (!cap) continue;
-      const fill = cap.querySelector('.ln-meter-fill');
-      if (!fill) continue;
-
-      const heldMs = Math.max(0, now - hold.downTime);
-      const pct = Math.min(100, (heldMs / maxBarMs) * 100);
-      const diff = heldMs - targetHold;
-      const zone =
-        Math.abs(diff) <= LN_VISUAL_TOLERANCE_MS
-          ? 'target'
-          : diff > LN_VISUAL_TOLERANCE_MS
-            ? 'late'
-            : 'early';
-
-      fill.style.width = `${pct.toFixed(1)}%`;
-      fill.dataset.zone = zone;
-      cap.dataset.lnZone = zone;
-    }
-  }
-
-  function showLaneFeedback(laneIndex, text, grade) {
-    const slot = el.keyVisualizer.querySelector(`.keycap-slot[data-lane="${laneIndex}"]`);
-    if (!slot) return;
-    const fb = slot.querySelector('.keycap-feedback');
-    if (!fb) return;
-
-    fb.textContent = text;
-    fb.dataset.grade = grade;
-    fb.classList.remove('show');
-    // Force reflow to restart animation smoothly on fast consecutive releases
-    void fb.offsetWidth;
-    fb.classList.add('show');
   }
 
   function setStatus(state, message) {
@@ -675,6 +772,429 @@
     toastTimerId = setTimeout(() => {
       el.feedbackToast.classList.add('hidden');
     }, 2800);
+  }
+
+  /* ========================================================================
+     Unified Vertical Stage Canvas (Key Overlay Trail & Vertical LN Receptor)
+     ======================================================================== */
+  function ensureStageLoopRunning() {
+    if (stageRafId !== null) return;
+    stageRafId = requestAnimationFrame(stageLoop);
+  }
+
+  function stageLoop() {
+    const now = performance.now();
+    drawStageCanvas(now);
+
+    const needsContinue =
+      config.testType === 'ln'
+        ? appState === 'running' || lnFeedbacks.length > 0
+        : trailSegments.length > 0 || activeTrailSegs.size > 0;
+
+    if (needsContinue) {
+      stageRafId = requestAnimationFrame(stageLoop);
+    } else {
+      stageRafId = null;
+    }
+  }
+
+  function getHandColor(hand, colors) {
+    if (hand === 'left') return colors.left;
+    if (hand === 'right') return colors.right;
+    return colors.center;
+  }
+
+  function drawRoundedRect(ctx, x, y, w, h, r) {
+    const radius = Math.min(r, w / 2, h / 2);
+    ctx.beginPath();
+    ctx.moveTo(x + radius, y);
+    ctx.lineTo(x + w - radius, y);
+    ctx.quadraticCurveTo(x + w, y, x + w, y + radius);
+    ctx.lineTo(x + w, y + h - radius);
+    ctx.quadraticCurveTo(x + w, y + h, x + w - radius, y + h);
+    ctx.lineTo(x + radius, y + h);
+    ctx.quadraticCurveTo(x, y + h, x, y + h - radius);
+    ctx.lineTo(x, y + radius);
+    ctx.quadraticCurveTo(x, y, x + radius, y);
+    ctx.closePath();
+  }
+
+  function drawStageCanvas(now) {
+    const canvas = el.laneCanvas;
+    if (!canvas) return;
+    const parent = canvas.parentElement;
+    if (!parent) return;
+
+    const width = parent.clientWidth || 600;
+    const height = parent.clientHeight || (config.testType === 'ln' ? 260 : 180);
+    const dpr = window.devicePixelRatio || 1;
+
+    if (canvas.width !== Math.round(width * dpr) || canvas.height !== Math.round(height * dpr)) {
+      canvas.width = Math.round(width * dpr);
+      canvas.height = Math.round(height * dpr);
+      measureLaneRects();
+    }
+
+    if (laneRects.length !== config.keyMode) {
+      measureLaneRects();
+    }
+
+    const ctx = canvas.getContext('2d');
+    ctx.save();
+    ctx.scale(dpr, dpr);
+    ctx.clearRect(0, 0, width, height);
+
+    const colors = getThemeColors();
+
+    if (config.testType === 'ln') {
+      drawLnReceptorLane(ctx, width, height, now, colors);
+    } else {
+      drawKeyTrailOverlay(ctx, width, height, now, colors);
+    }
+
+    ctx.restore();
+  }
+
+  function drawKeyTrailOverlay(ctx, width, height, now, colors) {
+    const binds = getActiveKeybinds();
+    const speed = config.trailSpeed; // px/s
+
+    // Subtle column guides aligned precisely to keycaps
+    for (let i = 0; i < laneRects.length; i++) {
+      const rect = laneRects[i];
+      const hand = getHandForLane(i);
+      const colColor = getHandColor(hand, colors);
+      const isPressed = pressedCodes.has(binds[i]);
+
+      // Faint lane background strip
+      ctx.fillStyle = isPressed ? hexToRgba(colColor, 0.1) : hexToRgba(colors.tick, 0.03);
+      ctx.fillRect(rect.x, 0, rect.w, height);
+
+      // Subtle vertical lane border
+      ctx.strokeStyle = colors.grid;
+      ctx.lineWidth = 1;
+      ctx.strokeRect(rect.x + 0.5, 0, rect.w - 1, height);
+
+      // Bright edge at bottom while key is held
+      if (isPressed) {
+        ctx.fillStyle = colColor;
+        ctx.fillRect(rect.x + 4, height - 3, rect.w - 8, 3);
+      }
+    }
+
+    // Draw scrolling up trail blocks & prune off-screen segments
+    const nextSegments = [];
+    for (let i = 0; i < trailSegments.length; i++) {
+      const seg = trailSegments[i];
+      const rect = laneRects[seg.lane];
+      if (!rect) continue;
+
+      const yBottom =
+        seg.endTime === null
+          ? height
+          : height - ((now - seg.endTime) / 1000) * speed;
+      const rawTop = height - ((now - seg.startTime) / 1000) * speed;
+      const yTop = Math.min(rawTop, yBottom - 5);
+
+      if (yBottom < -16) {
+        continue; // Off-screen top
+      }
+      nextSegments.push(seg);
+
+      const drawTop = Math.max(-8, yTop);
+      const drawBottom = Math.min(height, yBottom);
+      const barH = drawBottom - drawTop;
+      if (barH <= 0) continue;
+
+      const padX = Math.max(5, Math.min(10, rect.w * 0.11));
+      const bx = rect.x + padX;
+      const bw = Math.max(10, rect.w - padX * 2);
+      const baseColor = getHandColor(seg.hand, colors);
+
+      const grad = ctx.createLinearGradient(0, drawTop, 0, drawBottom);
+      grad.addColorStop(0, hexToRgba(baseColor, 0.55));
+      grad.addColorStop(1, hexToRgba(baseColor, 0.94));
+
+      drawRoundedRect(ctx, bx, drawTop, bw, barH, 6);
+      ctx.fillStyle = grad;
+      ctx.fill();
+
+      // Subtle crisp highlight cap on bottom leading edge of block
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.35)';
+      ctx.fillRect(bx + 3, drawBottom - 2.5, Math.max(4, bw - 6), 2);
+    }
+    trailSegments = nextSegments;
+
+    // Top fade-out mask so trails dissolve smoothly into stage background
+    const fadeGrad = ctx.createLinearGradient(0, 0, 0, 34);
+    fadeGrad.addColorStop(0, colors.stageBg);
+    fadeGrad.addColorStop(1, hexToRgba(colors.stageBg, 0));
+    ctx.fillStyle = fadeGrad;
+    ctx.fillRect(0, 0, width, 34);
+  }
+
+  function drawLnReceptorLane(ctx, width, height, now, colors) {
+    const binds = getActiveKeybinds();
+    const judgmentY = height - 28;
+    const scrollPxPerSec = (LN_SCROLL_SPEEDS[config.lnScrollSpeed] || LN_SCROLL_SPEEDS.medium).pxPerSec;
+    const relNow = appState === 'running' ? now - session.startTime : 0;
+
+    // Draw vertical receptor columns
+    for (let i = 0; i < laneRects.length; i++) {
+      const rect = laneRects[i];
+      const hand = getHandForLane(i);
+      const colColor = getHandColor(hand, colors);
+      const isPressed = pressedCodes.has(binds[i]);
+
+      ctx.fillStyle = isPressed ? hexToRgba(colColor, 0.11) : hexToRgba(colors.tick, 0.03);
+      ctx.fillRect(rect.x, 0, rect.w, height);
+
+      ctx.strokeStyle = colors.grid;
+      ctx.lineWidth = 1;
+      ctx.strokeRect(rect.x + 0.5, 0, rect.w - 1, height);
+    }
+
+    // Horizontal Judgment Line across all lanes
+    if (laneRects.length > 0) {
+      const firstX = laneRects[0].x;
+      const last = laneRects[laneRects.length - 1];
+      const spanW = last.x + last.w - firstX;
+
+      ctx.strokeStyle = colors.judgmentLine;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(firstX, judgmentY);
+      ctx.lineTo(firstX + spanW, judgmentY);
+      ctx.stroke();
+    }
+
+    // Receptor pads on the Judgment Line
+    for (let i = 0; i < laneRects.length; i++) {
+      const rect = laneRects[i];
+      const hand = getHandForLane(i);
+      const colColor = getHandColor(hand, colors);
+      const isPressed = pressedCodes.has(binds[i]);
+      const padX = Math.max(5, Math.min(10, rect.w * 0.1));
+      const rx = rect.x + padX;
+      const rw = Math.max(12, rect.w - padX * 2);
+
+      drawRoundedRect(ctx, rx, judgmentY - 6, rw, 12, 4);
+      ctx.fillStyle = isPressed ? hexToRgba(colColor, 0.85) : hexToRgba(colColor, 0.16);
+      ctx.fill();
+      ctx.strokeStyle = isPressed ? '#ffffff' : hexToRgba(colColor, 0.65);
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+    }
+
+    // Draw falling Long Notes (Head + Body + Tail)
+    if (appState === 'running' && lnNotes.length > 0) {
+      for (let i = 0; i < lnNotes.length; i++) {
+        const note = lnNotes[i];
+        if (note.state === 'completed' || note.state === 'missed') continue;
+
+        const rect = laneRects[note.lane];
+        if (!rect) continue;
+
+        const rawHeadY = judgmentY - ((note.headTime - relNow) / 1000) * scrollPxPerSec;
+        const tailY = judgmentY - ((note.tailTime - relNow) / 1000) * scrollPxPerSec;
+
+        // Skip notes completely off-screen
+        if (rawHeadY < -20 && tailY < -20) continue;
+        if (tailY > height + 30) continue;
+
+        const headY = note.state === 'holding' ? judgmentY : rawHeadY;
+        const baseColor = getHandColor(note.hand, colors);
+        const tailDiff = relNow - note.tailTime;
+        const inReleaseZone = note.state === 'holding' && Math.abs(tailDiff) <= LN_VISUAL_TOLERANCE_MS;
+        const isLateHold = note.state === 'holding' && tailDiff > LN_VISUAL_TOLERANCE_MS;
+
+        const activeColor = inReleaseZone
+          ? colors.ok
+          : isLateHold
+            ? colors.danger
+            : baseColor;
+
+        const padX = Math.max(6, Math.min(11, rect.w * 0.11));
+        const headX = rect.x + padX;
+        const headW = Math.max(12, rect.w - padX * 2);
+        const bodyInset = Math.max(4, headW * 0.14);
+        const bodyX = headX + bodyInset;
+        const bodyW = Math.max(6, headW - bodyInset * 2);
+
+        // 1. LN Body (between tailY and headY)
+        const bodyTop = Math.max(-6, Math.min(tailY, headY));
+        const bodyBottom = Math.min(height + 6, headY);
+        if (bodyBottom > bodyTop) {
+          const bodyGrad = ctx.createLinearGradient(0, bodyTop, 0, bodyBottom);
+          bodyGrad.addColorStop(0, hexToRgba(activeColor, 0.32));
+          bodyGrad.addColorStop(1, hexToRgba(activeColor, note.state === 'holding' ? 0.85 : 0.62));
+          ctx.fillStyle = bodyGrad;
+          ctx.fillRect(bodyX, bodyTop, bodyW, bodyBottom - bodyTop);
+        }
+
+        // 2. LN Tail Cap (clear marker for release moment)
+        if (tailY >= -10 && tailY <= height + 10) {
+          drawRoundedRect(ctx, bodyX - 2, tailY - 4, bodyW + 4, 8, 4);
+          ctx.fillStyle = inReleaseZone ? colors.ok : activeColor;
+          ctx.fill();
+          ctx.strokeStyle = 'rgba(255, 255, 255, 0.7)';
+          ctx.lineWidth = 1;
+          ctx.stroke();
+        }
+
+        // 3. LN Head Cap (solid bar at headY or glowing receptor anchor when held)
+        if (headY >= -12 && headY <= height + 12) {
+          drawRoundedRect(ctx, headX, headY - 6, headW, 12, 4);
+          ctx.fillStyle = activeColor;
+          ctx.fill();
+          ctx.fillStyle = 'rgba(255, 255, 255, 0.5)';
+          ctx.fillRect(headX + 3, headY - 2, Math.max(4, headW - 6), 3);
+        }
+      }
+    }
+
+    // Idle instruction overlay inside Receptor Lane
+    if (appState === 'idle') {
+      ctx.fillStyle = colors.textMuted;
+      ctx.font = '600 13px "Inter", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('Tekan tombol keybind mana saja untuk mulai simulasi LN', width / 2, height / 2 - 14);
+      ctx.fillStyle = colors.tick;
+      ctx.font = '500 11px "JetBrains Mono", monospace';
+      ctx.fillText(
+        `Tahan saat kepala di garis · Lepas saat ekor menyentuh garis (${config.lnTargetHold}ms)`,
+        width / 2,
+        height / 2 + 8
+      );
+    }
+
+    // Floating Release Feedback near Judgment Line
+    const activeFbs = [];
+    for (let i = 0; i < lnFeedbacks.length; i++) {
+      const fb = lnFeedbacks[i];
+      const age = now - fb.bornAt;
+      if (age > 650) continue;
+      activeFbs.push(fb);
+
+      const rect = laneRects[fb.lane];
+      if (!rect) continue;
+
+      const progress = age / 650;
+      const alpha = progress < 0.7 ? 1 : 1 - (progress - 0.7) / 0.3;
+      const yPos = judgmentY - 24 - progress * 22;
+
+      let textColor = colors.left;
+      if (fb.grade === 'perfect') textColor = colors.ok;
+      else if (fb.grade === 'early') textColor = colors.warn;
+      else if (fb.grade === 'late' || fb.grade === 'miss') textColor = colors.danger;
+
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, alpha);
+      ctx.font = '700 12px "JetBrains Mono", monospace';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = textColor;
+      ctx.fillText(fb.text, rect.x + rect.w / 2, yPos);
+      ctx.restore();
+    }
+    lnFeedbacks = activeFbs;
+
+    // Top fade mask so notes appear smoothly
+    const topFade = ctx.createLinearGradient(0, 0, 0, 26);
+    topFade.addColorStop(0, colors.stageBg);
+    topFade.addColorStop(1, hexToRgba(colors.stageBg, 0));
+    ctx.fillStyle = topFade;
+    ctx.fillRect(0, 0, width, 26);
+  }
+
+  /* ========================================================================
+     LN Chart Pattern Generator (Single, Alternating, Staggered)
+     ======================================================================== */
+  function generateLnChart(count, holdMs, pattern) {
+    const leftLanes = [];
+    const rightLanes = [];
+    const centerLanes = [];
+
+    for (let i = 0; i < config.keyMode; i++) {
+      const h = getHandForLane(i);
+      if (h === 'left') leftLanes.push(i);
+      else if (h === 'right') rightLanes.push(i);
+      else centerLanes.push(i);
+    }
+
+    const pickLane = (pool, lastLane) => {
+      if (pool.length === 0) return 0;
+      if (pool.length === 1) return pool[0];
+      const candidates = pool.filter((l) => l !== lastLane);
+      const list = candidates.length ? candidates : pool;
+      return list[Math.floor(Math.random() * list.length)];
+    };
+
+    const notes = [];
+    let currentHead = LN_LEAD_IN_MS;
+    let lastLaneByHand = { left: -1, right: -1, center: -1 };
+    let nextSide = Math.random() < 0.5 ? 'left' : 'right';
+
+    // Build balanced hand sequence for Single LN so L & R stay ~50/50
+    const singleHands = [];
+    if (pattern === 'single') {
+      const centerQuota = centerLanes.length > 0 ? Math.max(1, Math.round(count / config.keyMode)) : 0;
+      const lrQuota = count - centerQuota;
+      const leftQuota = Math.floor(lrQuota / 2);
+      const rightQuota = lrQuota - leftQuota;
+      for (let i = 0; i < leftQuota; i++) singleHands.push('left');
+      for (let i = 0; i < rightQuota; i++) singleHands.push('right');
+      for (let i = 0; i < centerQuota; i++) singleHands.push('center');
+      // Fisher-Yates shuffle
+      for (let i = singleHands.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [singleHands[i], singleHands[j]] = [singleHands[j], singleHands[i]];
+      }
+    }
+
+    for (let i = 0; i < count; i++) {
+      let hand;
+      if (pattern === 'single') {
+        hand = singleHands[i] || 'left';
+      } else {
+        // Alternating & Staggered strictly alternate Left <-> Right
+        hand = nextSide;
+        nextSide = nextSide === 'left' ? 'right' : 'left';
+      }
+
+      const pool =
+        hand === 'left' ? leftLanes : hand === 'right' ? rightLanes : centerLanes;
+      const lane = pickLane(pool, lastLaneByHand[hand]);
+      lastLaneByHand[hand] = lane;
+
+      const headTime = currentHead;
+      const tailTime = headTime + holdMs;
+
+      notes.push({
+        id: i + 1,
+        lane,
+        hand,
+        headTime,
+        tailTime,
+        state: 'upcoming', // 'upcoming' | 'holding' | 'completed' | 'missed'
+        holdStartTime: 0,
+        headOffsetMs: 0,
+        releaseOffsetMs: null,
+      });
+
+      if (pattern === 'single') {
+        const gap = Math.max(190, Math.min(340, Math.round(holdMs * 0.65)));
+        currentHead = tailTime + gap;
+      } else if (pattern === 'alternating') {
+        const gap = Math.max(110, Math.min(220, Math.round(holdMs * 0.38)));
+        currentHead = tailTime + gap;
+      } else {
+        // Staggered LN: next hand starts while previous hand is still holding (~55% in)
+        const staggerStep = Math.max(130, Math.round(holdMs * 0.55));
+        currentHead = headTime + staggerStep;
+      }
+    }
+
+    return notes;
   }
 
   /* ========================================================================
@@ -747,7 +1267,6 @@
     }
 
     if (rebindMode === 'sequential') {
-      // Prevent duplicate against already-assigned earlier slots
       const dupIdx = pendingKeybinds.slice(0, rebindingLane).indexOf(newCode);
       if (dupIdx !== -1) {
         showToast(
@@ -767,7 +1286,6 @@
         el.rebindHint.textContent = `Slot sebelumnya tersimpan — lanjut tekan tombol ${rebindingLane + 1}/${config.keyMode}`;
         renderVisualizer();
       } else {
-        // Finished all slots!
         config.keybinds[config.keyMode] = [...pendingKeybinds];
         saveConfig();
         rebindMode = 'none';
@@ -775,13 +1293,12 @@
         pendingKeybinds = null;
         el.rebindHint.textContent = 'Klik tombol paling kiri atau "Set Keybind" buat rebind beruntun';
         renderControls();
-        resetTest(false);
+        resetTest(false, false);
         showToast(`Keybind ${config.keyMode}K berhasil diperbarui!`);
       }
       return;
     }
 
-    // Single slot rebind — prevent duplicate with any other lane
     const binds = getActiveKeybinds();
     const dupIdx = binds.findIndex((c, i) => i !== rebindingLane && c === newCode);
     if (dupIdx !== -1) {
@@ -798,7 +1315,7 @@
     rebindingLane = -1;
     el.rebindHint.textContent = 'Klik tombol paling kiri atau "Set Keybind" buat rebind beruntun';
     renderControls();
-    resetTest(false);
+    resetTest(false, false);
     showToast(`Slot ${doneSlot}/${config.keyMode} diubah ke ${formatKeyCode(newCode)}.`);
   }
 
@@ -813,7 +1330,7 @@
     rebindingLane = -1;
     pendingKeybinds = null;
     renderControls();
-    resetTest(false);
+    resetTest(false, false);
     showToast(`Keybind ${config.keyMode}K dikembalikan ke default.`);
   }
 
@@ -822,7 +1339,7 @@
      ======================================================================== */
   function getIdleStatusMessage() {
     if (config.testType === 'ln') {
-      return `Mode LN (${config.lnTargetHold}ms) — tahan & lepas tombol di zona hijau buat mulai`;
+      return `Mode LN (${LN_PATTERN_LABELS[config.lnPattern]} · ${config.lnTargetHold}ms) — tekan keybind mana saja untuk mulai`;
     }
     return 'Siap — tekan tombol keybind mana saja buat mulai';
   }
@@ -856,7 +1373,11 @@
     return appState === 'finished' && performance.now() < cooldownUntil;
   }
 
-  function resetTest(clearResults = false) {
+  function resetTest(clearResults = false, playRetryAudio = false) {
+    if (playRetryAudio) {
+      playSfx('retry');
+    }
+
     stopTimers();
     clearCooldown();
     appState = 'idle';
@@ -865,6 +1386,12 @@
     pendingKeybinds = null;
     activeHolds.clear();
     pressedCodes.clear();
+    activeTrailSegs.clear();
+    trailSegments = [];
+    lnNotes = [];
+    activeLnNotes.clear();
+    lnFeedbacks = [];
+
     session = createEmptySession(config.keyMode);
     liveChartPoints = [];
     lastLiveSampleMs = -1;
@@ -874,6 +1401,7 @@
     updateIdleHud();
     renderVisualizer();
     drawLiveKpsCanvas();
+    drawStageCanvas(performance.now());
 
     if (clearResults) {
       lastResult = null;
@@ -938,7 +1466,14 @@
     lastLiveSampleMs = 0;
 
     if (config.testType === 'ln') {
-      setStatus('running', `Tahan ${config.lnTargetHold}ms lalu lepas tepat di zona hijau!`);
+      lnNotes = generateLnChart(config.lnTargetCount, config.lnTargetHold, config.lnPattern);
+      activeLnNotes.clear();
+      lnFeedbacks = [];
+      setStatus(
+        'running',
+        `LN berjalan (${LN_PATTERN_LABELS[config.lnPattern]}) — tahan kepala, lepas tepat di ekor!`
+      );
+      ensureStageLoopRunning();
     } else {
       setStatus('running', 'Tes berjalan... pertahankan ritme stabil!');
     }
@@ -962,9 +1497,11 @@
     const elapsedMs = Math.max(0, currentNow - session.startTime);
 
     if (config.testType === 'ln') {
-      updateLnHoldMeters(currentNow);
+      updateLnSimulation(currentNow, elapsedMs);
       updateLnLiveHud();
-      rafId = requestAnimationFrame(tickLiveLoop);
+      if (appState === 'running') {
+        rafId = requestAnimationFrame(tickLiveLoop);
+      }
       return;
     }
 
@@ -997,7 +1534,6 @@
     const liveUr = computeIntervalUnstableRate(session.allTimes);
     el.hudUr.textContent = liveUr !== null ? liveUr.toFixed(1) : '—';
 
-    // Sample Real-Time Live KPS Chart (1.0s moving window)
     if (elapsedMs - lastLiveSampleMs >= LIVE_CHART_SAMPLE_MS) {
       sampleLiveKpsChart(elapsedMs);
     }
@@ -1005,12 +1541,96 @@
     rafId = requestAnimationFrame(tickLiveLoop);
   }
 
+  function updateLnSimulation(now, relNow) {
+    let finishedCount = 0;
+
+    for (let i = 0; i < lnNotes.length; i++) {
+      const note = lnNotes[i];
+
+      if (note.state === 'upcoming' && relNow > note.headTime + LN_MISS_CUTOFF_MS) {
+        note.state = 'missed';
+        session.lnMisses += 1;
+        session.lnHandMisses[note.hand] += 1;
+        session.keyLnMisses[note.lane] += 1;
+        lnFeedbacks.push({ lane: note.lane, text: 'MISS', grade: 'miss', bornAt: now });
+        playSfx('miss');
+      } else if (note.state === 'holding' && relNow > note.tailTime + LN_MAX_LATE_HOLD_MS) {
+        // Held way past tail — auto-cutoff as late release
+        const offsetMs = LN_MAX_LATE_HOLD_MS;
+        note.state = 'completed';
+        note.releaseOffsetMs = offsetMs;
+        for (const [code, heldNote] of activeLnNotes.entries()) {
+          if (heldNote === note) {
+            activeLnNotes.delete(code);
+            break;
+          }
+        }
+        recordLnRelease(note, offsetMs, relNow, now, true);
+      }
+
+      if (note.state === 'completed' || note.state === 'missed') {
+        finishedCount += 1;
+      }
+    }
+
+    if (finishedCount >= lnNotes.length && lnNotes.length > 0) {
+      finishTest(now);
+    }
+  }
+
+  function recordLnRelease(note, offsetMs, relNow, now, forcedLate = false) {
+    const absOff = Math.abs(offsetMs);
+    const rounded = Math.round(offsetMs);
+
+    let fbText = '';
+    let fbGrade = 'good';
+    if (absOff <= LN_PERFECT_MS) {
+      fbText = 'PERFECT';
+      fbGrade = 'perfect';
+    } else if (absOff <= LN_ACC_TOLERANCE_MS) {
+      fbText = `${rounded >= 0 ? '+' : ''}${rounded}ms`;
+      fbGrade = 'good';
+    } else if (offsetMs < 0) {
+      fbText = `${rounded}ms EARLY`;
+      fbGrade = 'early';
+    } else {
+      fbText = `+${rounded}ms LATE`;
+      fbGrade = 'late';
+    }
+
+    if (forcedLate || absOff > LN_SEVERE_OFFSET_MS) {
+      playSfx('miss');
+    } else if (fbGrade === 'perfect') {
+      playSfx('perfect');
+    } else {
+      playSfx('release');
+    }
+
+    lnFeedbacks.push({ lane: note.lane, text: fbText, grade: fbGrade, bornAt: now });
+    ensureStageLoopRunning();
+
+    const holdMs = Math.max(0, relNow - note.holdStartTime);
+    session.lnReleases.push({
+      index: note.id,
+      time: relNow,
+      lane: note.lane,
+      hand: note.hand,
+      holdMs,
+      offsetMs,
+    });
+    session.lnOffsetsAll.push(offsetMs);
+    session.lnOffsetsHand[note.hand].push(offsetMs);
+    session.keyLnOffsets[note.lane].push(offsetMs);
+    session.keyCounts[note.lane] += 1;
+    updateKeycapVisual(note.lane, pressedCodes.has(getActiveKeybinds()[note.lane]));
+  }
+
   function updateLnLiveHud() {
-    const done = session.lnReleases.length;
-    const rem = Math.max(0, config.lnTargetCount - done);
+    const resolved = session.lnReleases.length + session.lnMisses;
+    const rem = Math.max(0, config.lnTargetCount - resolved);
     el.hudProgressValue.textContent = String(rem);
-    el.hudTaps.textContent = String(done);
-    el.testProgressFill.style.width = `${Math.min(100, (done / config.lnTargetCount) * 100)}%`;
+    el.hudTaps.textContent = String(session.lnReleases.length);
+    el.testProgressFill.style.width = `${Math.min(100, (resolved / config.lnTargetCount) * 100)}%`;
 
     const avgAll = computeAverage(session.lnOffsetsAll);
     const avgL = computeAverage(session.lnOffsetsHand.left);
@@ -1029,35 +1649,28 @@
     appState = 'finished';
     session.endTime = endTimestamp;
 
-    // Close active holds on Time/Clicks mode so hold time stats stay consistent
     if (config.testType !== 'ln') {
       for (const [code, hold] of activeHolds.entries()) {
         const holdMs = Math.max(0, endTimestamp - hold.downTime);
         session.keyHoldTimes[hold.lane].push(holdMs);
         activeHolds.delete(code);
       }
-      // Final live chart sample at exact end
       sampleLiveKpsChart(Math.max(0, endTimestamp - session.startTime));
     } else {
+      activeLnNotes.clear();
       activeHolds.clear();
-      el.keyVisualizer.querySelectorAll('.keycap').forEach(resetKeycapLnMeter);
     }
 
     el.testProgressFill.style.width = '100%';
-    if (config.testType === 'time') {
-      el.hudProgressValue.textContent = '0.00s';
-    } else {
-      el.hudProgressValue.textContent = '0';
-    }
+    el.hudProgressValue.textContent = config.testType === 'time' ? '0.00s' : '0';
 
     startPostTestCooldown();
 
     const result = config.testType === 'ln' ? analyzeLnSession() : analyzeStandardSession();
     lastResult = result;
 
-    // Sync final HUD figures cleanly
     if (result.kind === 'ln') {
-      el.hudTaps.textContent = String(result.totalLn);
+      el.hudTaps.textContent = String(result.completedLn);
       el.hudKps.textContent = formatSignedMs(result.overallAvgOffset, 1);
       el.hudLeftKps.textContent = formatSignedMs(result.leftAvgOffset, 1);
       el.hudRightKps.textContent = formatSignedMs(result.rightAvgOffset, 1);
@@ -1074,7 +1687,7 @@
   }
 
   /* ========================================================================
-     Live Real-Time KPS Mini Chart (Lightweight Canvas)
+     Live Real-Time KPS Mini Chart
      ======================================================================== */
   function sampleLiveKpsChart(relNowMs) {
     lastLiveSampleMs = relNowMs;
@@ -1089,7 +1702,6 @@
 
     liveChartPoints.push({ t: relNowMs, left: lKps, right: rKps });
 
-    // Trim points older than history window
     const cutoff = relNowMs - LIVE_CHART_HISTORY_MS - 500;
     while (liveChartPoints.length > 2 && liveChartPoints[0].t < cutoff) {
       liveChartPoints.shift();
@@ -1108,7 +1720,7 @@
     if (!parent) return;
 
     const width = parent.clientWidth || 500;
-    const height = parent.clientHeight || 88;
+    const height = parent.clientHeight || 82;
     const dpr = window.devicePixelRatio || 1;
 
     if (canvas.width !== Math.round(width * dpr) || canvas.height !== Math.round(height * dpr)) {
@@ -1129,7 +1741,6 @@
     const plotW = Math.max(10, width - padLeft - padRight);
     const plotH = Math.max(10, height - padTop - padBottom);
 
-    // Determine dynamic Y max smoothly
     let peak = 6;
     for (let i = 0; i < liveChartPoints.length; i++) {
       const p = liveChartPoints[i];
@@ -1138,22 +1749,19 @@
     }
     const maxVal = Math.ceil((peak * 1.18) / 2) * 2;
 
-    // Subtle horizontal guide lines
     ctx.strokeStyle = colors.grid;
     ctx.lineWidth = 1;
     ctx.font = '10px "JetBrains Mono", monospace';
     ctx.fillStyle = colors.tick;
     ctx.textAlign = 'right';
 
-    const gridSteps = [0, 0.5, 1];
-    gridSteps.forEach((ratio) => {
+    [0, 0.5, 1].forEach((ratio) => {
       const y = padTop + plotH * (1 - ratio);
       ctx.beginPath();
       ctx.moveTo(padLeft, y);
       ctx.lineTo(padLeft + plotW, y);
       ctx.stroke();
-      const labelVal = (maxVal * ratio).toFixed(0);
-      ctx.fillText(labelVal, width - 6, y + 3);
+      ctx.fillText((maxVal * ratio).toFixed(0), width - 6, y + 3);
     });
 
     if (liveChartPoints.length < 2) {
@@ -1191,7 +1799,6 @@
       ctx.lineCap = 'round';
       ctx.stroke();
 
-      // Soft translucent fill under curve
       const lastPt = liveChartPoints[liveChartPoints.length - 1];
       const firstVisible = liveChartPoints.find((p) => p.t >= minT) || liveChartPoints[0];
       ctx.lineTo(mapX(lastPt.t), padTop + plotH);
@@ -1211,7 +1818,6 @@
      Statistical Analysis — Standard (Time / Clicks) & LN Release
      ======================================================================== */
   function computeIntervalUnstableRate(timestampsMs) {
-    // osu! standard UR = 10 * population std dev of inter-tap intervals (ms)
     if (!timestampsMs || timestampsMs.length < 3) return null;
     const intervals = [];
     for (let i = 1; i < timestampsMs.length; i++) {
@@ -1221,7 +1827,6 @@
   }
 
   function computeValueUnstableRate(valuesMs) {
-    // 10 * population std dev of values (ms) — used for intervals & LN release offsets
     if (!valuesMs || valuesMs.length < 2) return null;
     const n = valuesMs.length;
     const mean = valuesMs.reduce((acc, v) => acc + v, 0) / n;
@@ -1238,13 +1843,14 @@
     return arr.reduce((acc, v) => acc + v, 0) / arr.length;
   }
 
-  function computeReleaseAccuracy(offsets) {
-    if (!offsets || offsets.length === 0) return null;
+  function computeReleaseAccuracy(offsets, misses = 0) {
+    const total = (offsets ? offsets.length : 0) + misses;
+    if (total === 0) return null;
     let hits = 0;
     for (let i = 0; i < offsets.length; i++) {
       if (Math.abs(offsets[i]) <= LN_ACC_TOLERANCE_MS) hits += 1;
     }
-    return (hits / offsets.length) * 100;
+    return (hits / total) * 100;
   }
 
   function analyzeStandardSession() {
@@ -1323,7 +1929,8 @@
 
   function analyzeLnSession() {
     const binds = getActiveKeybinds();
-    const totalLn = session.lnReleases.length;
+    const completedLn = session.lnReleases.length;
+    const totalMisses = session.lnMisses;
     const durationSec = Math.max(0, (session.endTime - session.startTime) / 1000);
 
     const leftOffsets = session.lnOffsetsHand.left;
@@ -1334,16 +1941,19 @@
     const rightCount = rightOffsets.length;
     const centerCount = centerOffsets.length;
 
+    const leftMisses = session.lnHandMisses.left;
+    const rightMisses = session.lnHandMisses.right;
+
     const overallUr = computeValueUnstableRate(session.lnOffsetsAll);
     const overallAvgOffset = computeAverage(session.lnOffsetsAll);
-    const overallAcc = computeReleaseAccuracy(session.lnOffsetsAll);
+    const overallAcc = computeReleaseAccuracy(session.lnOffsetsAll, totalMisses);
 
     const leftUr = computeValueUnstableRate(leftOffsets);
     const rightUr = computeValueUnstableRate(rightOffsets);
     const leftAvgOffset = computeAverage(leftOffsets);
     const rightAvgOffset = computeAverage(rightOffsets);
-    const leftAcc = computeReleaseAccuracy(leftOffsets);
-    const rightAcc = computeReleaseAccuracy(rightOffsets);
+    const leftAcc = computeReleaseAccuracy(leftOffsets, leftMisses);
+    const rightAcc = computeReleaseAccuracy(rightOffsets, rightMisses);
     const centerAvgOffset = computeAverage(centerOffsets);
 
     const lrTotal = leftCount + rightCount;
@@ -1352,30 +1962,34 @@
 
     const perKey = binds.map((code, idx) => {
       const offsets = session.keyLnOffsets[idx];
+      const misses = session.keyLnMisses[idx];
       return {
         lane: idx,
         code,
         label: formatKeyCode(code),
         hand: getHandForLane(idx),
         count: offsets.length,
+        misses,
         avgOffset: computeAverage(offsets),
-        acc: computeReleaseAccuracy(offsets),
+        acc: computeReleaseAccuracy(offsets, misses),
         ur: computeValueUnstableRate(offsets),
       };
     });
 
-    // Chart data: Release Offset (ms) per LN #1..N split by hand
-    const labels = session.lnReleases.map((r) => `#${r.index}`);
-    const leftSeries = session.lnReleases.map((r) =>
+    const sortedReleases = [...session.lnReleases].sort((a, b) => a.index - b.index);
+    const labels = sortedReleases.map((r) => `#${r.index}`);
+    const leftSeries = sortedReleases.map((r) =>
       r.hand === 'left' ? Number(r.offsetMs.toFixed(1)) : null
     );
-    const rightSeries = session.lnReleases.map((r) =>
+    const rightSeries = sortedReleases.map((r) =>
       r.hand === 'right' ? Number(r.offsetMs.toFixed(1)) : null
     );
 
     const verdict = buildLnVerdict({
       leftCount,
       rightCount,
+      leftMisses,
+      rightMisses,
       leftUr,
       rightUr,
       leftAvgOffset,
@@ -1387,10 +2001,12 @@
     return {
       kind: 'ln',
       keyMode: config.keyMode,
+      pattern: config.lnPattern,
       targetHold: config.lnTargetHold,
       targetCount: config.lnTargetCount,
       centerAssign: config.centerAssign,
-      totalLn,
+      completedLn,
+      totalMisses,
       durationSec,
       overallUr,
       overallAvgOffset,
@@ -1398,6 +2014,8 @@
       leftCount,
       rightCount,
       centerCount,
+      leftMisses,
+      rightMisses,
       leftUr,
       rightUr,
       leftAvgOffset,
@@ -1535,6 +2153,8 @@
   function buildLnVerdict({
     leftCount,
     rightCount,
+    leftMisses,
+    rightMisses,
     leftUr,
     rightUr,
     leftAvgOffset,
@@ -1542,25 +2162,27 @@
     leftAcc,
     rightAcc,
   }) {
-    if (leftCount < 3 || rightCount < 3 || leftUr === null || rightUr === null) {
+    if (leftCount < 2 || rightCount < 2 || leftUr === null || rightUr === null) {
       return {
         tone: 'neutral',
         badge: 'Data Minim',
-        title: 'Release LN per tangan masih terlalu sedikit',
-        desc: 'Coba minimal 3+ LN release di tangan kiri dan tangan kanan biar analisis Release UR dan kecenderungan early/late akurat.',
+        title: 'Release LN yang masuk per tangan masih terlalu sedikit',
+        desc: 'Coba tangkap & lepas minimal 2+ LN di masing-masing tangan supaya Release UR dan akurasi bisa dibandingkan.',
       };
     }
 
     const urDiff = Math.abs(leftUr - rightUr);
     const leftBetterUr = leftUr < rightUr;
     const tendencyNote = `Kiri ${describeOffsetTendency(leftAvgOffset)}, Kanan ${describeOffsetTendency(rightAvgOffset)}.`;
+    const missNote =
+      leftMisses + rightMisses > 0 ? ` (Miss: ${leftMisses} L / ${rightMisses} R)` : '';
 
     if (urDiff <= 15 && Math.abs((leftAcc || 0) - (rightAcc || 0)) <= 8) {
       return {
         tone: 'balanced',
         badge: 'LN Solid',
         title: 'Kontrol release kiri & kanan seimbang!',
-        desc: `Release UR beda tipis (${leftUr.toFixed(1)} L vs ${rightUr.toFixed(1)} R) dengan akurasi ${leftAcc.toFixed(0)}% L / ${rightAcc.toFixed(0)}% R. ${tendencyNote}`,
+        desc: `Release UR beda tipis (${leftUr.toFixed(1)} L vs ${rightUr.toFixed(1)} R) dengan akurasi ${leftAcc.toFixed(0)}% L / ${rightAcc.toFixed(0)}% R. ${tendencyNote}${missNote}`,
       };
     }
 
@@ -1570,12 +2192,12 @@
       tone,
       badge: leftBetterUr ? 'Kiri Presisi' : 'Kanan Presisi',
       title: `${winner} lebih konsisten melepas LN (Release UR ${leftBetterUr ? leftUr.toFixed(1) : rightUr.toFixed(1)})`,
-      desc: `Selisih Release UR ${urDiff.toFixed(1)} poin (Acc ${leftAcc.toFixed(0)}% L vs ${rightAcc.toFixed(0)}% R). ${tendencyNote}`,
+      desc: `Selisih Release UR ${urDiff.toFixed(1)} poin (Acc ${leftAcc.toFixed(0)}% L vs ${rightAcc.toFixed(0)}% R). ${tendencyNote}${missNote}`,
     };
   }
 
   /* ========================================================================
-     Results Rendering (No Overall Duplication)
+     Results Rendering
      ======================================================================== */
   function renderResults(res) {
     el.emptyResults.classList.add('hidden');
@@ -1587,18 +2209,15 @@
       renderStandardResults(res);
     }
 
-    // Balance bar (shared across both modes)
     el.resBalanceLeft.textContent = `${res.leftPct.toFixed(1)}% L`;
     el.resBalanceRight.textContent = `${res.rightPct.toFixed(1)}% R`;
     el.balanceFillLeft.style.width = `${res.leftPct.toFixed(2)}%`;
 
-    // Verdict
     el.verdictBox.dataset.tone = res.verdict.tone;
     el.verdictBadge.textContent = res.verdict.badge;
     el.verdictTitle.textContent = res.verdict.title;
     el.verdictDesc.textContent = res.verdict.desc;
 
-    // Chart
     renderResultChart(res);
   }
 
@@ -1653,10 +2272,11 @@
 
   function renderLnResults(res) {
     el.compareHeading.textContent = 'Komparasi LN Release — Kiri vs Kanan';
-    el.compareSubheading.textContent = `Target Hold ${res.targetHold}ms · Toleransi Akurasi ±${LN_ACC_TOLERANCE_MS}ms`;
+    el.compareSubheading.textContent = `${LN_PATTERN_LABELS[res.pattern]} · Target Hold ${res.targetHold}ms · Toleransi ±${LN_ACC_TOLERANCE_MS}ms`;
 
     const overallAccStr = res.overallAcc !== null ? `${res.overallAcc.toFixed(1)}% Acc` : '—';
-    el.resultMetaBadge.textContent = `${res.keyMode}K LN · ${res.targetHold}ms · ${overallAccStr}`;
+    const missPart = res.totalMisses > 0 ? ` · ${res.totalMisses} Miss` : '';
+    el.resultMetaBadge.textContent = `${res.keyMode}K LN · ${overallAccStr}${missPart}`;
 
     if (res.keyMode % 2 === 1 && res.centerAssign === 'center') {
       el.centerSummaryBadge.textContent = `Thumb: ${res.centerCount} LN (${formatSignedMs(res.centerAvgOffset)})`;
@@ -1670,21 +2290,23 @@
     el.resLeftMetric3.classList.remove('hidden');
     el.resRightMetric3.classList.remove('hidden');
 
-    el.resLeftTaps.textContent = `${res.leftCount} LN`;
+    el.resLeftTaps.textContent =
+      res.leftMisses > 0 ? `${res.leftCount} LN · ${res.leftMisses} miss` : `${res.leftCount} LN`;
     el.resLeftLabel1.textContent = 'Release UR';
     el.resLeftVal1.textContent = res.leftUr !== null ? res.leftUr.toFixed(1) : '—';
     el.resLeftLabel2.textContent = 'Avg Offset';
     el.resLeftVal2.textContent = formatSignedMs(res.leftAvgOffset, 1);
     el.resLeftVal3.textContent = res.leftAcc !== null ? `${res.leftAcc.toFixed(1)}%` : '—';
 
-    el.resRightTaps.textContent = `${res.rightCount} LN`;
+    el.resRightTaps.textContent =
+      res.rightMisses > 0 ? `${res.rightCount} LN · ${res.rightMisses} miss` : `${res.rightCount} LN`;
     el.resRightLabel1.textContent = 'Release UR';
     el.resRightVal1.textContent = res.rightUr !== null ? res.rightUr.toFixed(1) : '—';
     el.resRightLabel2.textContent = 'Avg Offset';
     el.resRightVal2.textContent = formatSignedMs(res.rightAvgOffset, 1);
     el.resRightVal3.textContent = res.rightAcc !== null ? `${res.rightAcc.toFixed(1)}%` : '—';
 
-    el.balanceTitle.textContent = 'Distribusi LN';
+    el.balanceTitle.textContent = 'LN Hits Balance';
 
     el.chartTitle.textContent = 'Grafik Release Offset per LN (ms)';
     el.chartSubtitle.textContent =
@@ -1755,9 +2377,8 @@
   }
 
   function renderLnPerKey(res) {
-    const maxCount = Math.max(1, ...res.perKey.map((k) => k.count));
+    const maxCount = Math.max(1, ...res.perKey.map((k) => k.count + k.misses));
 
-    // Find stickiest finger (highest positive avg offset >= 18ms)
     let stickiestLane = -1;
     let maxPosOffset = 18;
     res.perKey.forEach((k) => {
@@ -1769,7 +2390,7 @@
 
     el.perKeyGrid.innerHTML = res.perKey
       .map((item) => {
-        const fillPct = (item.count / maxCount) * 100;
+        const fillPct = ((item.count + item.misses) / maxCount) * 100;
         const offsetStr = formatSignedMs(item.avgOffset, 1);
         const accStr = item.acc !== null ? `${item.acc.toFixed(0)}%` : '—';
         const urStr = item.ur !== null ? item.ur.toFixed(1) : '—';
@@ -1788,6 +2409,8 @@
           flagHtml = `<span class="key-flag flag-danger">Cenderung late</span>`;
         } else if (item.count >= 2 && item.avgOffset !== null && item.avgOffset < -20) {
           flagHtml = `<span class="key-flag">Cenderung early</span>`;
+        } else if (item.misses > 0) {
+          flagHtml = `<span class="key-flag flag-danger">${item.misses} miss</span>`;
         }
 
         return `
@@ -1828,11 +2451,17 @@
     return {
       left: style.getPropertyValue('--left-color').trim() || '#06b6d4',
       right: style.getPropertyValue('--right-color').trim() || '#a855f7',
+      center: style.getPropertyValue('--center-color').trim() || '#f59e0b',
       ok: style.getPropertyValue('--ok-color').trim() || '#10b981',
+      warn: style.getPropertyValue('--warn-color').trim() || '#f59e0b',
+      danger: style.getPropertyValue('--danger-color').trim() || '#ef4444',
       grid: style.getPropertyValue('--chart-grid').trim() || 'rgba(148,163,184,0.12)',
       tick: style.getPropertyValue('--chart-tick').trim() || '#94a3b8',
       text: style.getPropertyValue('--text').trim() || '#eef2f7',
+      textMuted: style.getPropertyValue('--text-muted').trim() || '#94a3b8',
       surface: style.getPropertyValue('--surface').trim() || '#121620',
+      stageBg: style.getPropertyValue('--stage-bg').trim() || '#0a0d14',
+      judgmentLine: style.getPropertyValue('--judgment-line').trim() || 'rgba(238,242,247,0.55)',
     };
   }
 
@@ -1976,7 +2605,6 @@
       return;
     }
 
-    // Standard Stamina KPS Chart
     const { labels, leftKps, rightKps } = res.series;
     chartInstance = new window.Chart(ctx, {
       type: 'line',
@@ -2150,7 +2778,11 @@
   function isTypingInInput(target) {
     if (!target) return false;
     const tag = target.tagName;
-    return tag === 'INPUT' || tag === 'TEXTAREA' || target.isContentEditable;
+    if (tag === 'TEXTAREA' || target.isContentEditable) return true;
+    if (tag === 'INPUT') {
+      return target.type !== 'range';
+    }
+    return false;
   }
 
   function handleKeyDown(e) {
@@ -2163,7 +2795,6 @@
       return;
     }
 
-    // Active key rebinding
     if (appState === 'rebinding') {
       e.preventDefault();
       if (e.repeat) return;
@@ -2176,53 +2807,80 @@
       e.preventDefault();
       if (e.repeat) return;
       if (isInCooldown()) return;
-      resetTest(false);
+      resetTest(false, appState !== 'idle');
       return;
     }
 
-    // Match against active keybinds
     const binds = getActiveKeybinds();
     const laneIdx = binds.indexOf(e.code);
     if (laneIdx === -1) return;
 
-    // Prevent Space scroll / default browser action
     e.preventDefault();
 
     // Critical: ignore OS auto-repeat when key is held down
     if (e.repeat) return;
 
     pressedCodes.add(e.code);
+    const hand = getHandForLane(laneIdx);
 
-    // If test already finished, flash keycap visually without recording new taps
+    // Key Overlay Trail runs even in idle/finished on Time & Clicks mode for instant feel
+    if (config.testType !== 'ln') {
+      const seg = { lane: laneIdx, hand, startTime: now, endTime: null };
+      trailSegments.push(seg);
+      activeTrailSegs.set(e.code, seg);
+      ensureStageLoopRunning();
+    }
+
     if (appState === 'finished') {
       updateKeycapVisual(laneIdx, true);
       return;
     }
 
-    playHitSound('down');
+    playSfx('hit');
 
-    // Start test automatically on first keypress
+    if (config.testType === 'ln') {
+      updateKeycapVisual(laneIdx, true);
+
+      // Start Vertical LN session on first keypress (lead-in begins, first note falls down)
+      if (appState === 'idle') {
+        startTest(now);
+        return;
+      }
+
+      // Match against nearest upcoming LN head in this lane within hit window
+      const relNow = now - session.startTime;
+      let targetNote = null;
+      let bestDist = Infinity;
+      for (let i = 0; i < lnNotes.length; i++) {
+        const n = lnNotes[i];
+        if (n.lane !== laneIdx || n.state !== 'upcoming') continue;
+        const dist = Math.abs(relNow - n.headTime);
+        if (dist <= LN_HEAD_WINDOW_MS && dist < bestDist) {
+          bestDist = dist;
+          targetNote = n;
+        }
+      }
+
+      if (targetNote) {
+        targetNote.state = 'holding';
+        targetNote.holdStartTime = relNow;
+        targetNote.headOffsetMs = relNow - targetNote.headTime;
+        activeLnNotes.set(e.code, targetNote);
+      }
+      return;
+    }
+
+    // Standard Time / Clicks mode
     if (appState === 'idle') {
       startTest(now);
     }
 
-    // Guard against late keypresses right after time limit expires
     if (config.testType === 'time' && now - session.startTime >= config.targetTime * 1000) {
       finishTest(session.startTime + config.targetTime * 1000);
       return;
     }
 
-    if (config.testType === 'ln') {
-      // LN mode: begin hold tracking; release is recorded on keyup
-      activeHolds.set(e.code, { downTime: now, lane: laneIdx });
-      updateKeycapVisual(laneIdx, true);
-      return;
-    }
-
-    // Standard Time / Clicks mode tap recording
     const relTime = now - session.startTime;
-    const hand = getHandForLane(laneIdx);
-
     session.taps.push({ time: relTime, lane: laneIdx, hand });
     session.allTimes.push(relTime);
     session.handTimes[hand].push(relTime);
@@ -2241,6 +2899,12 @@
     const binds = getActiveKeybinds();
     const laneIdx = binds.indexOf(e.code);
 
+    if (activeTrailSegs.has(e.code)) {
+      const seg = activeTrailSegs.get(e.code);
+      seg.endTime = now;
+      activeTrailSegs.delete(e.code);
+    }
+
     if (pressedCodes.has(e.code)) {
       pressedCodes.delete(e.code);
       if (laneIdx !== -1) {
@@ -2248,73 +2912,45 @@
       }
     }
 
+    if (config.testType === 'ln') {
+      if (activeLnNotes.has(e.code)) {
+        const note = activeLnNotes.get(e.code);
+        activeLnNotes.delete(e.code);
+        if (appState === 'running' && note.state === 'holding') {
+          const relNow = now - session.startTime;
+          const offsetMs = relNow - note.tailTime;
+          note.state = 'completed';
+          note.releaseOffsetMs = offsetMs;
+          recordLnRelease(note, offsetMs, relNow, now, false);
+          updateLnLiveHud();
+        }
+      }
+      return;
+    }
+
     if (!activeHolds.has(e.code)) return;
 
     const hold = activeHolds.get(e.code);
     activeHolds.delete(e.code);
 
-    if (appState !== 'running') return;
-
-    const holdMs = Math.max(0, now - hold.downTime);
-
-    if (config.testType === 'ln') {
-      const offsetMs = holdMs - config.lnTargetHold;
-      const absOff = Math.abs(offsetMs);
-      const rounded = Math.round(offsetMs);
-
-      let fbText = '';
-      let fbGrade = 'good';
-      if (absOff <= LN_PERFECT_MS) {
-        fbText = 'PERFECT';
-        fbGrade = 'perfect';
-      } else if (absOff <= LN_ACC_TOLERANCE_MS) {
-        fbText = `${rounded >= 0 ? '+' : ''}${rounded}ms`;
-        fbGrade = 'good';
-      } else if (offsetMs < 0) {
-        fbText = `${rounded}ms EARLY`;
-        fbGrade = 'early';
-      } else {
-        fbText = `+${rounded}ms LATE`;
-        fbGrade = 'late';
-      }
-
-      playHitSound(fbGrade === 'perfect' ? 'perfect' : 'up');
-      showLaneFeedback(hold.lane, fbText, fbGrade);
-
-      const hand = getHandForLane(hold.lane);
-      session.lnReleases.push({
-        index: session.lnReleases.length + 1,
-        time: now - session.startTime,
-        lane: hold.lane,
-        hand,
-        holdMs,
-        offsetMs,
-      });
-      session.lnOffsetsAll.push(offsetMs);
-      session.lnOffsetsHand[hand].push(offsetMs);
-      session.keyLnOffsets[hold.lane].push(offsetMs);
-      session.keyCounts[hold.lane] += 1;
-
-      updateKeycapVisual(hold.lane, false);
-      updateLnLiveHud();
-
-      if (session.lnReleases.length >= config.lnTargetCount) {
-        finishTest(now);
-      }
-      return;
+    if (appState === 'running') {
+      playSfx('release');
+      const holdMs = Math.max(0, now - hold.downTime);
+      session.keyHoldTimes[hold.lane].push(holdMs);
     }
-
-    // Standard mode release tick + hold time tracking
-    playHitSound('up');
-    session.keyHoldTimes[hold.lane].push(holdMs);
   }
 
   function handleWindowBlur() {
     const now = performance.now();
     pressedCodes.clear();
+
+    for (const seg of activeTrailSegs.values()) {
+      seg.endTime = now;
+    }
+    activeTrailSegs.clear();
+
     el.keyVisualizer.querySelectorAll('.keycap').forEach((cap) => {
       cap.classList.remove('pressed');
-      if (config.testType === 'ln') resetKeycapLnMeter(cap);
     });
 
     if (appState === 'running' && config.testType !== 'ln') {
@@ -2335,7 +2971,7 @@
       el.soundToggle.blur();
       applySoundSetting(!config.soundEnabled);
       if (config.soundEnabled) {
-        playHitSound('down');
+        playSfx('hit');
       }
     });
 
@@ -2353,7 +2989,7 @@
       config.keyMode = newMode;
       saveConfig();
       renderControls();
-      resetTest(false);
+      resetTest(false, false);
     });
 
     el.testTypeGroup.addEventListener('click', (e) => {
@@ -2365,7 +3001,7 @@
       config.testType = newType;
       saveConfig();
       renderControls();
-      resetTest(false);
+      resetTest(false, false);
     });
 
     el.presetGroup.addEventListener('click', (e) => {
@@ -2377,7 +3013,7 @@
       else config.targetClicks = val;
       saveConfig();
       renderControls();
-      resetTest(false);
+      resetTest(false, false);
     });
 
     const applyCustomTarget = () => {
@@ -2390,13 +3026,48 @@
       }
       saveConfig();
       renderControls();
-      resetTest(false);
+      resetTest(false, false);
     };
 
     el.customTargetInput.addEventListener('change', applyCustomTarget);
     el.customTargetInput.addEventListener('blur', applyCustomTarget);
 
-    // LN Mode Presets & Custom Inputs
+    // Trail Speed Slider
+    el.trailSpeedSlider.addEventListener('input', () => {
+      config.trailSpeed = clampNumber(el.trailSpeedSlider.value, 180, 700, 360);
+      el.trailSpeedValue.textContent = `${config.trailSpeed} px/s`;
+      saveConfig();
+    });
+    el.trailSpeedSlider.addEventListener('change', () => {
+      el.trailSpeedSlider.blur();
+    });
+
+    // LN Pattern & Scroll Speed
+    el.lnPatternGroup.addEventListener('click', (e) => {
+      const btn = e.target.closest('.seg-btn');
+      if (!btn) return;
+      btn.blur();
+      const pat = btn.dataset.pattern;
+      if (pat === config.lnPattern) return;
+      config.lnPattern = pat;
+      saveConfig();
+      renderControls();
+      resetTest(false, false);
+    });
+
+    el.lnScrollSpeedGroup.addEventListener('click', (e) => {
+      const btn = e.target.closest('.seg-btn');
+      if (!btn) return;
+      btn.blur();
+      const spd = btn.dataset.speed;
+      if (spd === config.lnScrollSpeed) return;
+      config.lnScrollSpeed = spd;
+      saveConfig();
+      renderControls();
+      resetTest(false, false);
+    });
+
+    // LN Hold & Count
     el.lnHoldPresetGroup.addEventListener('click', (e) => {
       const btn = e.target.closest('.seg-btn');
       if (!btn) return;
@@ -2404,7 +3075,7 @@
       config.lnTargetHold = Number(btn.dataset.hold);
       saveConfig();
       renderControls();
-      resetTest(false);
+      resetTest(false, false);
     });
 
     const applyCustomLnHold = () => {
@@ -2413,7 +3084,7 @@
       config.lnTargetHold = clampNumber(raw, 50, 3000, config.lnTargetHold);
       saveConfig();
       renderControls();
-      resetTest(false);
+      resetTest(false, false);
     };
 
     el.customLnHoldInput.addEventListener('change', applyCustomLnHold);
@@ -2426,7 +3097,7 @@
       config.lnTargetCount = Number(btn.dataset.lncount);
       saveConfig();
       renderControls();
-      resetTest(false);
+      resetTest(false, false);
     });
 
     const applyCustomLnCount = () => {
@@ -2435,7 +3106,7 @@
       config.lnTargetCount = clampNumber(raw, 4, 500, config.lnTargetCount);
       saveConfig();
       renderControls();
-      resetTest(false);
+      resetTest(false, false);
     };
 
     el.customLnCountInput.addEventListener('change', applyCustomLnCount);
@@ -2451,7 +3122,7 @@
       config.centerAssign = assign;
       saveConfig();
       renderControls();
-      resetTest(false);
+      resetTest(false, false);
     });
 
     el.setKeybindBtn.addEventListener('click', () => {
@@ -2467,13 +3138,15 @@
     el.resetBtn.addEventListener('click', () => {
       el.resetBtn.blur();
       if (isInCooldown()) return;
-      resetTest(false);
+      resetTest(false, appState !== 'idle');
     });
 
     window.addEventListener('keydown', handleKeyDown);
     window.addEventListener('keyup', handleKeyUp);
     window.addEventListener('blur', handleWindowBlur);
     window.addEventListener('resize', () => {
+      measureLaneRects();
+      drawStageCanvas(performance.now());
       drawLiveKpsCanvas();
     });
   }
@@ -2485,7 +3158,7 @@
     applyTheme(config.theme);
     applySoundSetting(config.soundEnabled);
     renderControls();
-    resetTest(true);
+    resetTest(true, false);
     bindEvents();
   }
 

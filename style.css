@@ -13,7 +13,7 @@
   --radius-lg: 16px;
   --radius-pill: 999px;
 
-  /* Hand Colors (Consistent Identity Across Themes) */
+  /* Hand Colors */
   --left-color: #06b6d4;
   --left-soft: rgba(6, 182, 212, 0.14);
   --left-border: rgba(6, 182, 212, 0.42);
@@ -42,6 +42,7 @@
   --surface: #121620;
   --surface-elev: #181d2a;
   --surface-muted: #0e1118;
+  --stage-bg: #0a0d14;
   --border: rgba(255, 255, 255, 0.08);
   --border-strong: rgba(255, 255, 255, 0.15);
   --text: #eef2f7;
@@ -57,7 +58,7 @@
   --chart-tick: #94a3b8;
   --keycap-bg: #151a26;
   --keycap-active-text: #ffffff;
-  --ln-track-bg: rgba(255, 255, 255, 0.07);
+  --judgment-line: rgba(238, 242, 247, 0.55);
 }
 
 /* Light Theme */
@@ -66,6 +67,7 @@
   --surface: #ffffff;
   --surface-elev: #f1f5f9;
   --surface-muted: #f8fafc;
+  --stage-bg: #f1f5f9;
   --border: rgba(15, 23, 42, 0.08);
   --border-strong: rgba(15, 23, 42, 0.16);
   --text: #0f172a;
@@ -81,7 +83,7 @@
   --chart-tick: #475569;
   --keycap-bg: #f8fafc;
   --keycap-active-text: #ffffff;
-  --ln-track-bg: rgba(15, 23, 42, 0.08);
+  --judgment-line: rgba(15, 23, 42, 0.45);
 
   --left-color: #0891b2;
   --left-soft: rgba(8, 145, 178, 0.1);
@@ -141,7 +143,7 @@ input {
 .app-shell {
   max-width: 980px;
   margin: 0 auto;
-  padding: 22px 20px 36px;
+  padding: 20px 20px 36px;
   min-height: 100vh;
   display: flex;
   flex-direction: column;
@@ -292,7 +294,7 @@ input {
   display: flex;
   flex-wrap: wrap;
   align-items: flex-end;
-  gap: 14px 18px;
+  gap: 12px 16px;
 }
 
 .ln-settings-row {
@@ -312,7 +314,7 @@ input {
 }
 
 .control-label {
-  font-size: 0.72rem;
+  font-size: 0.71rem;
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.06em;
@@ -333,9 +335,9 @@ input {
   border: none;
   background: transparent;
   color: var(--text-muted);
-  padding: 6px 11px;
+  padding: 6px 10px;
   border-radius: 6px;
-  font-size: 0.82rem;
+  font-size: 0.8rem;
   font-weight: 600;
   cursor: pointer;
   transition: background-color 0.15s ease, color 0.15s ease;
@@ -366,7 +368,7 @@ input {
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
   padding: 0 10px;
-  height: 36px;
+  height: 35px;
   transition: border-color 0.15s ease;
 }
 
@@ -380,12 +382,12 @@ input {
 }
 
 .custom-input-wrap input {
-  width: 64px;
+  width: 60px;
   border: none;
   outline: none;
   background: transparent;
   font-family: var(--font-mono);
-  font-size: 0.84rem;
+  font-size: 0.82rem;
   font-weight: 600;
   color: var(--text);
 }
@@ -398,7 +400,7 @@ input {
 
 .input-unit {
   font-family: var(--font-mono);
-  font-size: 0.74rem;
+  font-size: 0.72rem;
   color: var(--text-dim);
   margin-left: 4px;
 }
@@ -428,7 +430,7 @@ input {
 .arena-panel {
   display: flex;
   flex-direction: column;
-  gap: 15px;
+  gap: 14px;
 }
 
 .arena-header {
@@ -614,89 +616,96 @@ input {
   will-change: width;
 }
 
-/* Live Key Visualizer */
-.visualizer-wrap {
+/* Unified Playfield Stage (Canvas + Keycaps Aligned) */
+.playfield-wrap {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 10px;
 }
 
+.stage-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.stage-mode-title {
+  font-size: 0.72rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--text-dim);
+}
+
+.trail-speed-control {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.76rem;
+  color: var(--text-muted);
+}
+
+.trail-speed-control input[type="range"] {
+  width: 112px;
+  accent-color: var(--left-color);
+  cursor: pointer;
+}
+
+.playfield-stage {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.lane-canvas-box {
+  position: relative;
+  width: 100%;
+  height: 180px;
+  border-radius: var(--radius-md);
+  background: var(--stage-bg);
+  border: 1px solid var(--border);
+  overflow: hidden;
+}
+
+.lane-canvas-box.mode-trail {
+  height: 180px;
+}
+
+.lane-canvas-box.mode-ln {
+  height: 260px;
+}
+
+#laneCanvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+/* Live Key Visualizer */
 .key-visualizer {
   display: flex;
   justify-content: center;
   align-items: stretch;
   gap: 10px;
-  padding: 24px 4px 4px;
+  padding: 2px 4px;
 }
 
 .keycap-slot {
   position: relative;
   flex: 1 1 0;
-  max-width: 114px;
-  min-width: 62px;
+  max-width: 112px;
+  min-width: 60px;
   display: flex;
   flex-direction: column;
   align-items: stretch;
 }
 
-/* Instant LN Release Feedback Floating Text */
-.keycap-feedback {
-  position: absolute;
-  top: -24px;
-  left: 50%;
-  transform: translateX(-50%);
-  font-family: var(--font-mono);
-  font-size: 0.72rem;
-  font-weight: 700;
-  white-space: nowrap;
-  pointer-events: none;
-  opacity: 0;
-  letter-spacing: -0.01em;
-}
-
-.keycap-feedback.show {
-  animation: feedback-pop 0.75s ease-out forwards;
-}
-
-.keycap-feedback[data-grade="perfect"] {
-  color: var(--ok-color);
-}
-
-.keycap-feedback[data-grade="good"] {
-  color: var(--left-color);
-}
-
-.keycap-feedback[data-grade="early"] {
-  color: var(--warn-color);
-}
-
-.keycap-feedback[data-grade="late"] {
-  color: var(--danger-color);
-}
-
-@keyframes feedback-pop {
-  0% {
-    opacity: 0;
-    transform: translate(-50%, 6px) scale(0.95);
-  }
-  18% {
-    opacity: 1;
-    transform: translate(-50%, 0px) scale(1);
-  }
-  75% {
-    opacity: 1;
-    transform: translate(-50%, -4px);
-  }
-  100% {
-    opacity: 0;
-    transform: translate(-50%, -9px);
-  }
-}
-
 .keycap {
   position: relative;
   width: 100%;
-  height: 120px;
+  height: 92px;
   border-radius: var(--radius-md);
   background: var(--keycap-bg);
   border: 2px solid var(--border-strong);
@@ -704,7 +713,7 @@ input {
   flex-direction: column;
   align-items: center;
   justify-content: space-between;
-  padding: 10px 7px 11px;
+  padding: 9px 7px 9px;
   cursor: pointer;
   user-select: none;
   outline: none;
@@ -730,10 +739,10 @@ input {
 }
 
 .keycap-bar {
-  width: 34px;
+  width: 32px;
   height: 4px;
   border-radius: var(--radius-pill);
-  opacity: 0.75;
+  opacity: 0.78;
 }
 
 .keycap[data-hand="left"] .keycap-bar {
@@ -748,71 +757,9 @@ input {
   background: var(--center-color);
 }
 
-/* LN Hold Progress Track inside Keycap */
-.ln-meter {
-  position: relative;
-  width: 100%;
-  height: 8px;
-  border-radius: var(--radius-pill);
-  background: var(--ln-track-bg);
-  overflow: visible;
-  margin-top: 2px;
-}
-
-.ln-meter-zone {
-  position: absolute;
-  top: -1px;
-  bottom: -1px;
-  border-radius: 3px;
-  background: rgba(16, 185, 129, 0.25);
-  border-left: 1px solid rgba(16, 185, 129, 0.7);
-  border-right: 1px solid rgba(16, 185, 129, 0.7);
-  pointer-events: none;
-}
-
-.ln-meter-target {
-  position: absolute;
-  top: -3px;
-  bottom: -3px;
-  width: 2px;
-  background: var(--ok-color);
-  border-radius: 2px;
-  transform: translateX(-50%);
-  pointer-events: none;
-  z-index: 2;
-}
-
-.ln-meter-fill {
-  position: absolute;
-  top: 0;
-  left: 0;
-  bottom: 0;
-  width: 0%;
-  border-radius: var(--radius-pill);
-  background: var(--left-color);
-  z-index: 1;
-}
-
-.keycap[data-hand="right"] .ln-meter-fill {
-  background: var(--right-color);
-}
-
-.keycap[data-hand="center"] .ln-meter-fill {
-  background: var(--center-color);
-}
-
-.ln-meter-fill[data-zone="target"] {
-  background: var(--ok-color) !important;
-  box-shadow: 0 0 8px rgba(16, 185, 129, 0.55);
-}
-
-.ln-meter-fill[data-zone="late"] {
-  background: var(--danger-color) !important;
-}
-
 .keycap-label {
   font-family: var(--font-mono);
-  font-size: 1.05rem;
+  font-size: 1rem;
   font-weight: 700;
   letter-spacing: -0.02em;
   color: var(--text);
@@ -825,13 +772,12 @@ input {
 
 .keycap-meta {
   display: flex;
-  flex-direction: column;
   align-items: center;
-  gap: 1px;
+  gap: 6px;
 }
 
 .keycap-hand {
-  font-size: 0.66rem;
+  font-size: 0.64rem;
   font-weight: 700;
   letter-spacing: 0.06em;
   text-transform: uppercase;
@@ -840,12 +786,12 @@ input {
 
 .keycap-count {
   font-family: var(--font-mono);
-  font-size: 0.76rem;
+  font-size: 0.74rem;
   font-weight: 600;
   color: var(--text-muted);
 }
 
-/* Active Tactile Pressed State — translateY(2px) + thin hand-colored glow */
+/* Tactile Pressed State */
 .keycap.pressed {
   transform: translateY(2px);
 }
@@ -868,37 +814,13 @@ input {
   box-shadow: 0 0 0 1px var(--center-border), 0 0 16px var(--center-glow);
 }
 
-/* In LN mode, keep keycap background subtly tinted when held so the green LN meter stays ultra clear */
-.keycap.ln-mode.pressed[data-hand="left"] {
-  background: var(--left-soft);
-  border-color: var(--left-color);
-  box-shadow: 0 0 0 1px var(--left-color), 0 0 16px var(--left-glow);
-}
-
-.keycap.ln-mode.pressed[data-hand="right"] {
-  background: var(--right-soft);
-  border-color: var(--right-color);
-  box-shadow: 0 0 0 1px var(--right-color), 0 0 16px var(--right-glow);
-}
-
-.keycap.ln-mode.pressed[data-hand="center"] {
-  background: var(--center-soft);
-  border-color: var(--center-color);
-  box-shadow: 0 0 0 1px var(--center-color), 0 0 16px var(--center-glow);
-}
-
-.keycap.ln-mode.pressed[data-ln-zone="target"] {
-  border-color: var(--ok-color);
-  box-shadow: 0 0 0 1px var(--ok-color), 0 0 18px rgba(16, 185, 129, 0.35);
-}
-
-.keycap:not(.ln-mode).pressed .keycap-label,
-.keycap:not(.ln-mode).pressed .keycap-hand,
-.keycap:not(.ln-mode).pressed .keycap-count {
+.keycap.pressed .keycap-label,
+.keycap.pressed .keycap-hand,
+.keycap.pressed .keycap-count {
   color: var(--keycap-active-text);
 }
 
-.keycap:not(.ln-mode).pressed .keycap-bar {
+.keycap.pressed .keycap-bar {
   background: rgba(255, 255, 255, 0.85);
   opacity: 1;
 }
@@ -1024,7 +946,7 @@ input {
 .live-chart-canvas-box {
   position: relative;
   width: 100%;
-  height: 88px;
+  height: 82px;
   border-radius: var(--radius-sm);
   background: var(--surface-muted);
   border: 1px solid var(--border);
@@ -1453,10 +1375,107 @@ input {
   color: var(--danger-color);
 }
 
+/* PE-LAB Other Experiments Promo Card */
+.pelab-promo {
+  margin-top: 4px;
+}
+
+.pelab-promo-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  padding: 16px 20px;
+  border-radius: var(--radius-lg);
+  background: linear-gradient(135deg, var(--left-soft) 0%, var(--surface) 45%, var(--right-soft) 100%);
+  border: 1px solid var(--border-strong);
+  text-decoration: none;
+  color: var(--text);
+  box-shadow: var(--shadow);
+  transition: transform 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.pelab-promo-card:hover {
+  transform: translateY(-2px);
+  border-color: var(--left-border);
+  box-shadow: 0 8px 26px var(--left-soft);
+}
+
+.pelab-promo-left {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+}
+
+.pelab-promo-img {
+  width: 52px;
+  height: 52px;
+  border-radius: 12px;
+  object-fit: cover;
+  border: 1px solid var(--border-strong);
+  flex-shrink: 0;
+}
+
+.pelab-promo-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.pelab-promo-eyebrow {
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--left-color);
+}
+
+.pelab-promo-copy h3 {
+  margin: 0;
+  font-size: 0.98rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+.pelab-promo-copy p {
+  margin: 0;
+  font-size: 0.81rem;
+  color: var(--text-muted);
+}
+
+.pelab-promo-cta {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  flex-shrink: 0;
+  padding: 9px 14px;
+  border-radius: var(--radius-sm);
+  background: var(--btn-primary-bg);
+  color: var(--btn-primary-text);
+  font-size: 0.82rem;
+  font-weight: 600;
+  white-space: nowrap;
+  transition: transform 0.15s ease, background-color 0.15s ease;
+}
+
+.pelab-promo-cta svg {
+  width: 15px;
+  height: 15px;
+  transition: transform 0.15s ease;
+}
+
+.pelab-promo-card:hover .pelab-promo-cta {
+  background: var(--btn-primary-hover);
+}
+
+.pelab-promo-card:hover .pelab-promo-cta svg {
+  transform: translateX(3px);
+}
+
 /* Footer */
 .footer {
   margin-top: auto;
-  padding-top: 12px;
+  padding-top: 8px;
   text-align: center;
   font-size: 0.78rem;
   color: var(--text-dim);
@@ -1499,12 +1518,22 @@ input {
   }
 
   .keycap {
-    height: 102px;
-    padding: 8px 4px;
+    height: 82px;
+    padding: 7px 4px;
   }
 
   .keycap-label {
     font-size: 0.88rem;
+  }
+
+  .pelab-promo-card {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .pelab-promo-cta {
+    width: 100%;
+    justify-content: center;
   }
 }
 

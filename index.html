@@ -1,29 +1,32 @@
 <!DOCTYPE html>
 <html lang="id" data-theme="dark">
-
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Pengukuran · PE-LAB — Rhythm Game Hand Benchmark</title>
-  <meta name="description"
-    content="Alat benchmark kecepatan (KPS), konsistensi (UR), dan akurasi Long Note (LN Release) tangan kiri vs kanan untuk pemain rhythm game 4K hingga 8K." />
+  <meta name="description" content="Alat benchmark kecepatan (KPS), konsistensi (UR), Key Overlay Trail, dan simulasi Long Note (LN Release) tangan kiri vs kanan untuk pemain rhythm game 4K hingga 8K." />
+  <link rel="icon" type="image/png" href="./Pengukuran.png" />
+  <link rel="apple-touch-icon" href="./Pengukuran.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link
-    href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap"
-    rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="./style.css" />
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js" defer></script>
   <script src="./app.js" defer></script>
 </head>
-
 <body>
   <div class="app-shell">
     <!-- Header -->
     <header class="topbar">
       <div class="brand">
-        <a href="https://fikrisalim-ra.github.io/PE-LAB/" target="_blank" rel="noopener noreferrer" class="pelab-link"
-          title="Menuju Portal PE-LAB" aria-label="Menuju Portal PE-LAB">
+        <a
+          href="https://fikrisalim-ra.github.io/PE-LAB/"
+          target="_blank"
+          rel="noopener noreferrer"
+          class="pelab-link"
+          title="Menuju Portal PE-LAB"
+          aria-label="Menuju Portal PE-LAB"
+        >
           <img src="./T_Treasure131_UI.avif" alt="PE-LAB" class="pelab-icon" width="32" height="32" />
           <span class="pelab-tag">PE-LAB</span>
         </a>
@@ -34,16 +37,20 @@
       </div>
 
       <div class="topbar-actions">
-        <button id="soundToggle" class="icon-btn" type="button" aria-label="Aktifkan atau matikan hitsound"
-          aria-pressed="true" title="Hitsound (Web Audio API)">
-          <svg class="icon-sound-on" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
-            stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <button
+          id="soundToggle"
+          class="icon-btn"
+          type="button"
+          aria-label="Aktifkan atau matikan SFX"
+          aria-pressed="true"
+          title="Hitsound &amp; SFX"
+        >
+          <svg class="icon-sound-on" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
             <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
             <path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
           </svg>
-          <svg class="icon-sound-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
-            stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <svg class="icon-sound-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
             <line x1="23" y1="9" x2="17" y2="15"></line>
             <line x1="17" y1="9" x2="23" y2="15"></line>
@@ -51,17 +58,12 @@
           <span id="soundLabel" class="btn-label">SFX On</span>
         </button>
 
-        <button id="themeToggle" class="icon-btn" type="button" aria-label="Ganti tema gelap atau terang"
-          title="Ganti tema (Dark / Light)">
-          <svg class="icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
-            stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <button id="themeToggle" class="icon-btn" type="button" aria-label="Ganti tema gelap atau terang" title="Ganti tema (Dark / Light)">
+          <svg class="icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <circle cx="12" cy="12" r="4"></circle>
-            <path
-              d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41">
-            </path>
+            <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"></path>
           </svg>
-          <svg class="icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
-            stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <svg class="icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
           </svg>
           <span id="themeLabel" class="btn-label">Dark</span>
@@ -103,8 +105,15 @@
                 <!-- Populated by JS -->
               </div>
               <label class="custom-input-wrap" for="customTargetInput">
-                <input id="customTargetInput" type="number" min="1" max="10000" step="1" placeholder="Custom"
-                  aria-label="Target custom" />
+                <input
+                  id="customTargetInput"
+                  type="number"
+                  min="1"
+                  max="10000"
+                  step="1"
+                  placeholder="Custom"
+                  aria-label="Target custom"
+                />
                 <span id="customTargetUnit" class="input-unit">s</span>
               </label>
             </div>
@@ -113,6 +122,27 @@
 
         <!-- LN Mode Settings Row -->
         <div id="lnSettingsRow" class="ln-settings-row hidden">
+          <!-- Pattern -->
+          <div class="control-group">
+            <span class="control-label">Pola LN (Pattern)</span>
+            <div id="lnPatternGroup" class="segmented" role="radiogroup" aria-label="Pilih pola LN">
+              <button type="button" class="seg-btn active" data-pattern="single">Single LN</button>
+              <button type="button" class="seg-btn" data-pattern="alternating">Alternating</button>
+              <button type="button" class="seg-btn" data-pattern="staggered">Staggered</button>
+            </div>
+          </div>
+
+          <!-- Scroll Speed -->
+          <div class="control-group">
+            <span class="control-label">Scroll Speed</span>
+            <div id="lnScrollSpeedGroup" class="segmented" role="radiogroup" aria-label="Pilih kecepatan jatuh LN">
+              <button type="button" class="seg-btn" data-speed="slow">Pelan</button>
+              <button type="button" class="seg-btn active" data-speed="medium">Sedang</button>
+              <button type="button" class="seg-btn" data-speed="fast">Cepat</button>
+            </div>
+          </div>
+
+          <!-- Target Hold -->
           <div class="control-group control-group-grow">
             <span class="control-label">Target Hold (ms)</span>
             <div class="target-controls">
@@ -123,13 +153,21 @@
                 <button type="button" class="seg-btn" data-hold="600">600ms</button>
               </div>
               <label class="custom-input-wrap" for="customLnHoldInput">
-                <input id="customLnHoldInput" type="number" min="50" max="3000" step="10" placeholder="Custom"
-                  aria-label="Target hold custom dalam milidetik" />
+                <input
+                  id="customLnHoldInput"
+                  type="number"
+                  min="50"
+                  max="3000"
+                  step="10"
+                  placeholder="Custom"
+                  aria-label="Target hold custom dalam milidetik"
+                />
                 <span class="input-unit">ms</span>
               </label>
             </div>
           </div>
 
+          <!-- LN Count -->
           <div class="control-group">
             <span class="control-label">Repetisi LN</span>
             <div class="target-controls">
@@ -139,8 +177,15 @@
                 <button type="button" class="seg-btn" data-lncount="60">60</button>
               </div>
               <label class="custom-input-wrap" for="customLnCountInput">
-                <input id="customLnCountInput" type="number" min="4" max="500" step="1" placeholder="Custom"
-                  aria-label="Repetisi LN custom" />
+                <input
+                  id="customLnCountInput"
+                  type="number"
+                  min="4"
+                  max="500"
+                  step="1"
+                  placeholder="Custom"
+                  aria-label="Repetisi LN custom"
+                />
                 <span class="input-unit">LN</span>
               </label>
             </div>
@@ -170,12 +215,10 @@
           </div>
 
           <div class="arena-actions">
-            <button id="setKeybindBtn" class="ghost-btn" type="button"
-              title="Atur semua keybind beruntun dari kiri ke kanan">
+            <button id="setKeybindBtn" class="ghost-btn" type="button" title="Atur semua keybind beruntun dari kiri ke kanan">
               Set Keybind
             </button>
-            <button id="resetKeybindsBtn" class="ghost-btn" type="button"
-              title="Kembalikan keybind default untuk mode ini">
+            <button id="resetKeybindsBtn" class="ghost-btn" type="button" title="Kembalikan keybind default untuk mode ini">
               Default
             </button>
             <button id="resetBtn" class="primary-btn" type="button" title="Reset / Retry (Esc atau Tab)">
@@ -186,7 +229,7 @@
           </div>
         </div>
 
-        <!-- Live Telemetry Strip (Single Source of Truth for Overall Stats) -->
+        <!-- Live Telemetry Strip -->
         <div class="live-hud">
           <div class="hud-item">
             <span class="hud-label" id="hudProgressLabel">Sisa Waktu</span>
@@ -219,17 +262,47 @@
           <div id="testProgressFill" class="test-progress-fill"></div>
         </div>
 
-        <!-- Live Key Visualizer -->
-        <div class="visualizer-wrap">
-          <div id="keyVisualizer" class="key-visualizer" role="group" aria-label="Live Key Visualizer">
-            <!-- Keycaps rendered dynamically -->
+        <!-- Unified Vertical Playfield Stage (Canvas Above Keycaps, Pixel-Aligned) -->
+        <div class="playfield-wrap">
+          <div class="stage-toolbar">
+            <span id="stageModeTitle" class="stage-mode-title">Key Overlay Trail</span>
+
+            <!-- Trail Speed Slider (Time / Clicks mode) -->
+            <label id="trailSpeedControl" class="trail-speed-control" for="trailSpeedSlider">
+              <span>Trail Speed</span>
+              <input
+                id="trailSpeedSlider"
+                type="range"
+                min="180"
+                max="700"
+                step="20"
+                value="360"
+                aria-label="Kecepatan scroll key trail"
+              />
+              <span id="trailSpeedValue" class="mono">360 px/s</span>
+            </label>
+
+            <!-- LN Mode Quick Info (LN mode) -->
+            <span id="lnStageBadge" class="meta-badge mono hidden">Single LN · Sedang · 250ms</span>
           </div>
+
+          <div class="playfield-stage" id="playfieldStage">
+            <div id="laneCanvasBox" class="lane-canvas-box mode-trail">
+              <canvas id="laneCanvas" aria-label="Area visual Key Trail atau Vertical LN Receptor Lane"></canvas>
+            </div>
+
+            <!-- Live Key Visualizer -->
+            <div id="keyVisualizer" class="key-visualizer" role="group" aria-label="Live Key Visualizer">
+              <!-- Keycaps rendered dynamically -->
+            </div>
+          </div>
+
           <div class="visualizer-meta">
             <div class="legend">
               <span class="legend-item"><i class="dot dot-left"></i>Tangan Kiri</span>
               <span id="legendCenter" class="legend-item hidden"><i class="dot dot-center"></i>Thumb / Center</span>
               <span class="legend-item"><i class="dot dot-right"></i>Tangan Kanan</span>
-              <span id="legendLnZone" class="legend-item hidden"><i class="dot dot-ok"></i>Target Zone (±25ms)</span>
+              <span id="legendLnZone" class="legend-item hidden"><i class="dot dot-ok"></i>Release Zone (±25ms)</span>
             </div>
             <p id="rebindHint" class="rebind-hint">Klik tombol paling kiri atau "Set Keybind" buat rebind beruntun</p>
           </div>
@@ -254,21 +327,17 @@
         <div id="feedbackToast" class="feedback-toast hidden" role="status" aria-live="polite"></div>
       </section>
 
-      <!-- Results Section (No Overall Duplication — Straight to L vs R Comparison) -->
+      <!-- Results Section -->
       <section id="resultsSection" class="results-section" aria-label="Hasil analisis tes">
-        <!-- Empty State Hint before first test -->
         <div id="emptyResults" class="panel empty-results">
           <p class="empty-title">Belum ada data tes</p>
           <p class="empty-desc">
-            Mulai tekan tombol keybind-mu di atas — timer jalan otomatis pas ketukan pertama. Hasil komparasi
-            <strong>Tangan Kiri vs Kanan</strong>, <strong>UR</strong>, <strong>Breakdown Per-Jari</strong>, dan
-            <strong>Grafik</strong> bakal langsung muncul di sini.
+            Mulai tekan tombol keybind-mu di atas — tes jalan otomatis pas ketukan pertama. Hasil komparasi <strong>Tangan Kiri vs Kanan</strong>, <strong>UR</strong>, <strong>Breakdown Per-Jari</strong>, dan <strong>Grafik</strong> bakal langsung muncul di sini.
           </p>
         </div>
 
-        <!-- Populated Results -->
         <div id="resultsContent" class="results-content hidden">
-          <!-- Left vs Right Comparison (Main Focus — Immediately Visible) -->
+          <!-- Left vs Right Comparison -->
           <div class="panel comparison-panel">
             <div class="section-head">
               <div>
@@ -282,7 +351,6 @@
             </div>
 
             <div class="compare-grid">
-              <!-- Left Hand Card -->
               <div class="hand-card hand-left">
                 <div class="hand-card-head">
                   <span class="hand-tag">Tangan Kiri (L)</span>
@@ -304,7 +372,6 @@
                 </div>
               </div>
 
-              <!-- Right Hand Card -->
               <div class="hand-card hand-right">
                 <div class="hand-card-head">
                   <span class="hand-tag">Tangan Kanan (R)</span>
@@ -350,13 +417,12 @@
             </div>
           </div>
 
-          <!-- Dual-Line Chart (Stamina KPS or LN Release Offset) -->
+          <!-- Dual-Line Chart -->
           <div class="panel chart-panel">
             <div class="section-head">
               <div>
                 <h2 id="chartTitle">Grafik Stamina &amp; Speed (KPS)</h2>
-                <p id="chartSubtitle" class="section-sub">KPS Tangan Kiri vs Tangan Kanan sepanjang tes buat lihat kapan
-                  stamina mulai turun</p>
+                <p id="chartSubtitle" class="section-sub">KPS Tangan Kiri vs Tangan Kanan sepanjang tes buat lihat kapan stamina mulai turun</p>
               </div>
               <span class="meta-badge mono" id="chartWindowBadge">Window 1.0s</span>
             </div>
@@ -370,8 +436,7 @@
             <div class="section-head">
               <div>
                 <h2 id="breakdownTitle">Per-Key Breakdown</h2>
-                <p id="breakdownSubtitle" class="section-sub">Jumlah tap &amp; rata-rata hold time (ms) tiap jari buat
-                  deteksi jari lemah atau potensi fingerlock</p>
+                <p id="breakdownSubtitle" class="section-sub">Jumlah tap &amp; rata-rata hold time (ms) tiap jari buat deteksi jari lemah atau potensi fingerlock</p>
               </div>
             </div>
             <div id="perKeyGrid" class="per-key-grid">
@@ -380,13 +445,44 @@
           </div>
         </div>
       </section>
+
+      <!-- PE-LAB Other Experiments Card -->
+      <section class="pelab-promo" aria-label="Eksperimen PE-LAB lainnya">
+        <a
+          href="https://fikrisalim-ra.github.io/PE-LAB/"
+          target="_blank"
+          rel="noopener noreferrer"
+          class="pelab-promo-card"
+        >
+          <div class="pelab-promo-left">
+            <img
+              src="./T_Treasure131_UI.avif"
+              alt="PE-LAB Icon"
+              class="pelab-promo-img"
+              width="52"
+              height="52"
+            />
+            <div class="pelab-promo-copy">
+              <span class="pelab-promo-eyebrow mono">PE-LAB · EXPERIMENT HUB</span>
+              <h3>Cek eksperimen lainnya di PE-LAB</h3>
+              <p>Pengukuran cuma satu dari beberapa tools &amp; eksperimen web buatan PE-LAB. Mampir buat lihat koleksi lainnya!</p>
+            </div>
+          </div>
+          <span class="pelab-promo-cta">
+            <span>Buka PE-LAB</span>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <line x1="5" y1="12" x2="19" y2="12"></line>
+              <polyline points="12 5 19 12 12 19"></polyline>
+            </svg>
+          </span>
+        </a>
+      </section>
     </main>
 
     <!-- Footer -->
     <footer class="footer">
       <p>
-        <a href="https://fikrisalim-ra.github.io/PE-LAB/" target="_blank" rel="noopener noreferrer">PE-LAB</a> ·
-        Pengukuran | Inspired by
+        <a href="https://fikrisalim-ra.github.io/PE-LAB/" target="_blank" rel="noopener noreferrer">PE-LAB</a> · Pengukuran | Inspired by
         <a href="https://github.com/Ckrisirkc/osuStreamSpeed.js" target="_blank" rel="noopener noreferrer">
           osuStreamSpeed.js
         </a>
@@ -395,5 +491,4 @@
     </footer>
   </div>
 </body>
-
 </html>
