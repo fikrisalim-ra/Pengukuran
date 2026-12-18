@@ -131,6 +131,25 @@
 
     speedGroup: document.getElementById('replaySpeedGroup'),
 
+    gradeBadge: document.getElementById('repGradeBadge'),
+    statAccuracy: document.getElementById('repStatAccuracy'),
+    statScore: document.getElementById('repStatScore'),
+    statCombo: document.getElementById('repStatCombo'),
+    statMods: document.getElementById('repStatMods'),
+    statTotalNotes: document.getElementById('repStatTotalNotes'),
+    judgeMax: document.getElementById('repJudgeMax'),
+    judge300: document.getElementById('repJudge300'),
+    judge200: document.getElementById('repJudge200'),
+    judge100: document.getElementById('repJudge100'),
+    judge50: document.getElementById('repJudge50'),
+    judgeMiss: document.getElementById('repJudgeMiss'),
+    barMax: document.getElementById('repBarMax'),
+    bar300: document.getElementById('repBar300'),
+    bar200: document.getElementById('repBar200'),
+    bar100: document.getElementById('repBar100'),
+    bar50: document.getElementById('repBar50'),
+    barMiss: document.getElementById('repBarMiss'),
+
     peakJumpBadge: document.getElementById('replayPeakJumpBadge'),
     statOverallKps: document.getElementById('repStatOverallKps'),
     statPeakKps: document.getElementById('repStatPeakKps'),
@@ -1431,22 +1450,23 @@
     const scrollPx = prefs.scrollSpeed;
 
     // Centered playfield columns
-    const maxLaneW = 76;
+    const maxLaneW = 82;
     const laneGap = 6;
     const laneW = Math.min(maxLaneW, Math.floor((width - 44 - laneGap * (keyCount - 1)) / keyCount));
     const totalW = laneW * keyCount + laneGap * (keyCount - 1);
     const startX = Math.floor((width - totalW) / 2);
-    const circleRadius = Math.max(10, Math.min(laneW * 0.37, 21));
+    // Perfect 1:1 circle radius capped cleanly
+    const circleRadius = Math.min(laneW * 0.36, 26);
 
-    const judgmentOffset = isCircle ? Math.max(46, circleRadius + 24) : 42;
+    const judgmentOffset = isCircle ? Math.max(48, Math.ceil(circleRadius) + 26) : 42;
     const judgmentY = isDown ? height - judgmentOffset : judgmentOffset;
     const timeToY = (targetMs) => {
       const dtSec = (targetMs - playbackTimeMs) / 1000;
       return isDown ? judgmentY - dtSec * scrollPx : judgmentY + dtSec * scrollPx;
     };
 
-    const aheadPx = isDown ? judgmentY + 50 : height - judgmentY + 50;
-    const behindPx = isDown ? height - judgmentY + 50 : judgmentY + 50;
+    const aheadPx = isDown ? judgmentY + 56 : height - judgmentY + 56;
+    const behindPx = isDown ? height - judgmentY + 56 : judgmentY + 56;
     const aheadMs = (aheadPx / scrollPx) * 1000 + 250;
     const behindMs = (behindPx / scrollPx) * 1000 + 250;
     const windowMinMs = playbackTimeMs - behindMs;
@@ -1466,7 +1486,7 @@
 
     // Playfield subtle backing when BG image is active so lanes stay crisp
     if (hasBg) {
-      ctx.fillStyle = 'rgba(8, 11, 18, 0.48)';
+      ctx.fillStyle = 'rgba(8, 11, 18, 0.5)';
       ctx.fillRect(startX - 8, 0, totalW + 16, height);
     }
 
@@ -1478,9 +1498,9 @@
       const active = currentlyPressed[lane] === 1;
 
       ctx.fillStyle = active
-        ? hexToRgba(colColor, 0.16)
+        ? hexToRgba(colColor, 0.14)
         : darkPlayfield
-          ? 'rgba(255, 255, 255, 0.025)'
+          ? 'rgba(255, 255, 255, 0.024)'
           : 'rgba(15, 23, 42, 0.03)';
       ctx.fillRect(lx, 0, laneW, height);
 
@@ -1489,8 +1509,8 @@
       ctx.strokeRect(lx + 0.5, 0, laneW - 1, height);
     }
 
-    // 2. Judgment Line & Receptors (Adapts to Bar vs Circle skin)
-    ctx.strokeStyle = darkPlayfield ? 'rgba(241, 245, 249, 0.5)' : colors.judgmentLine;
+    // 2. Judgment Line & Receptors (1:1 Circle or Bar)
+    ctx.strokeStyle = darkPlayfield ? 'rgba(241, 245, 249, 0.48)' : colors.judgmentLine;
     ctx.lineWidth = 2;
     ctx.beginPath();
     ctx.moveTo(startX - 6, judgmentY);
@@ -1507,16 +1527,21 @@
       if (isCircle) {
         ctx.beginPath();
         ctx.arc(cx, judgmentY, circleRadius, 0, Math.PI * 2);
-        ctx.fillStyle = active ? hexToRgba(colColor, 0.35) : 'rgba(148, 163, 184, 0.08)';
+        ctx.fillStyle = active ? hexToRgba(colColor, 0.28) : 'rgba(148, 163, 184, 0.07)';
         ctx.fill();
-        ctx.strokeStyle = active ? colColor : darkPlayfield ? 'rgba(226, 232, 240, 0.48)' : 'rgba(51, 65, 85, 0.45)';
-        ctx.lineWidth = active ? 2.5 : 1.6;
+        ctx.strokeStyle = active
+          ? colColor
+          : darkPlayfield
+            ? 'rgba(255, 255, 255, 0.45)'
+            : 'rgba(15, 23, 42, 0.42)';
+        ctx.lineWidth = active ? 2.4 : 1.5;
         ctx.stroke();
       } else {
-        drawRoundedRect(ctx, lx + 4, judgmentY - 7, laneW - 8, 14, 4);
-        ctx.fillStyle = active ? hexToRgba(colColor, 0.85) : hexToRgba(colColor, 0.14);
+        const recW = laneW * 0.85;
+        drawRoundedRect(ctx, cx - recW / 2, judgmentY - 6.5, recW, 13, 3);
+        ctx.fillStyle = active ? hexToRgba(colColor, 0.78) : hexToRgba(colColor, 0.12);
         ctx.fill();
-        ctx.strokeStyle = active ? '#ffffff' : hexToRgba(colColor, 0.65);
+        ctx.strokeStyle = active ? '#ffffff' : hexToRgba(colColor, 0.6);
         ctx.lineWidth = 1.5;
         ctx.stroke();
       }
@@ -1529,14 +1554,14 @@
       ctx.fillText(`K${lane + 1}`, cx, labelY);
     }
 
-    // 3. Layer 1: Original Beatmap Notes & LNs (.osu) — Calm Neutral Palette
+    // 3. Layer 1: Original Beatmap Target Notes & LNs (.osu)
+    //    Wide (85% lane width), calm translucent neutral target mold with thin 1.5px border
     if (analysis.notes && analysis.notes.length > 0) {
-      const tapFill = darkPlayfield ? 'rgba(226, 232, 240, 0.56)' : 'rgba(71, 85, 105, 0.36)';
-      const tapStroke = darkPlayfield ? 'rgba(248, 250, 252, 0.88)' : 'rgba(15, 23, 42, 0.75)';
-      const lnHeadFill = darkPlayfield ? 'rgba(203, 213, 225, 0.52)' : 'rgba(71, 85, 105, 0.32)';
-      const lnBodyFill = darkPlayfield ? 'rgba(203, 213, 225, 0.17)' : 'rgba(71, 85, 105, 0.14)';
-      const lnRailStroke = darkPlayfield ? 'rgba(226, 232, 240, 0.58)' : 'rgba(30, 41, 59, 0.48)';
-      const lnTailFill = darkPlayfield ? 'rgba(241, 245, 249, 0.82)' : 'rgba(30, 41, 59, 0.65)';
+      const headFill = darkPlayfield ? 'rgba(255, 255, 255, 0.45)' : 'rgba(30, 41, 59, 0.28)';
+      const bodyFill = darkPlayfield ? 'rgba(255, 255, 255, 0.18)' : 'rgba(30, 41, 59, 0.13)';
+      const borderStroke = darkPlayfield ? 'rgba(255, 255, 255, 0.75)' : 'rgba(15, 23, 42, 0.55)';
+      const railStroke = darkPlayfield ? 'rgba(255, 255, 255, 0.48)' : 'rgba(15, 23, 42, 0.4)';
+      const tailFill = darkPlayfield ? 'rgba(255, 255, 255, 0.62)' : 'rgba(30, 41, 59, 0.45)';
 
       const startIdx = Math.max(0, findFirstIndex(analysis.notes, 'time', windowMinMs - 8000));
       for (let i = startIdx; i < analysis.notes.length; i++) {
@@ -1555,64 +1580,68 @@
               ? Math.min(rawTailY, yHead - MIN_LN_VISUAL_PX)
               : Math.max(rawTailY, yHead + MIN_LN_VISUAL_PX);
 
-            const bodyW = circleRadius * 1.38;
+            const bodyW = circleRadius * 1.35;
             const bodyHalf = bodyW / 2;
             const bx = cx - bodyHalf;
             const topY = Math.min(yHead, yTail);
             const botY = Math.max(yHead, yTail);
 
-            // LN Body Pillar connecting smoothly from head center to rounded tail
-            ctx.fillStyle = lnBodyFill;
-            ctx.fillRect(bx, topY, bodyW, Math.max(2, botY - topY));
-
-            // Vertical Rails on left & right of LN body
-            ctx.strokeStyle = lnRailStroke;
-            ctx.lineWidth = 1.6;
+            // 1) Rounded Tail Cap + Body Pillar starting seamlessly from head center Y
+            ctx.fillStyle = bodyFill;
             ctx.beginPath();
-            ctx.moveTo(bx + 0.5, topY);
-            ctx.lineTo(bx + 0.5, botY);
-            ctx.moveTo(bx + bodyW - 0.5, topY);
-            ctx.lineTo(bx + bodyW - 0.5, botY);
+            if (isDown) {
+              ctx.arc(cx, yTail, bodyHalf, Math.PI, 0, false);
+              ctx.lineTo(bx + bodyW, yHead);
+              ctx.lineTo(bx, yHead);
+            } else {
+              ctx.moveTo(bx, yHead);
+              ctx.lineTo(bx + bodyW, yHead);
+              ctx.arc(cx, yTail, bodyHalf, 0, Math.PI, false);
+            }
+            ctx.closePath();
+            ctx.fill();
+
+            // Crisp outer rail & rounded tail cap outline
+            ctx.strokeStyle = railStroke;
+            ctx.lineWidth = 1.5;
             ctx.stroke();
 
-            // Rounded Tail Cap
+            // Subtle brighter rounded cap accent at tail tip
             ctx.beginPath();
             ctx.arc(cx, yTail, bodyHalf, isDown ? Math.PI : 0, isDown ? 0 : Math.PI, false);
-            ctx.closePath();
-            ctx.fillStyle = lnTailFill;
-            ctx.fill();
-            ctx.strokeStyle = tapStroke;
-            ctx.lineWidth = 1.3;
+            ctx.strokeStyle = borderStroke;
+            ctx.lineWidth = 1.6;
             ctx.stroke();
 
-            // LN Head Circle (distinct with inner ring)
+            // 2) LN Head Circle on top layer so pillar connects seamlessly
             ctx.beginPath();
             ctx.arc(cx, yHead, circleRadius, 0, Math.PI * 2);
-            ctx.fillStyle = lnHeadFill;
+            ctx.fillStyle = headFill;
             ctx.fill();
-            ctx.strokeStyle = tapStroke;
-            ctx.lineWidth = 1.8;
+            ctx.strokeStyle = borderStroke;
+            ctx.lineWidth = 1.5;
             ctx.stroke();
 
+            // Subtle inner ring to differentiate LN Head vs Tap Circle
             ctx.beginPath();
-            ctx.arc(cx, yHead, circleRadius * 0.42, 0, Math.PI * 2);
-            ctx.strokeStyle = tapStroke;
-            ctx.lineWidth = 1.2;
+            ctx.arc(cx, yHead, circleRadius * 0.45, 0, Math.PI * 2);
+            ctx.strokeStyle = borderStroke;
+            ctx.lineWidth = 1.1;
             ctx.stroke();
           } else {
-            // Normal Tap Circle (solid clean disc without body/tail)
+            // Tap Note — Perfect 1:1 solid neutral circle
             ctx.beginPath();
             ctx.arc(cx, yHead, circleRadius, 0, Math.PI * 2);
-            ctx.fillStyle = tapFill;
+            ctx.fillStyle = headFill;
             ctx.fill();
-            ctx.strokeStyle = tapStroke;
-            ctx.lineWidth = 1.8;
+            ctx.strokeStyle = borderStroke;
+            ctx.lineWidth = 1.5;
             ctx.stroke();
           }
         } else {
-          // BAR SKIN
-          const nx = lx + 4;
-          const nw = laneW - 8;
+          // BAR SKIN — 85% lane width target mold
+          const nw = laneW * 0.85;
+          const nx = cx - nw / 2;
 
           if (n.isLn) {
             const rawTailY = timeToY(n.endTime);
@@ -1620,18 +1649,18 @@
               ? Math.min(rawTailY, yHead - MIN_LN_VISUAL_PX)
               : Math.max(rawTailY, yHead + MIN_LN_VISUAL_PX);
 
-            const bodyX = nx + 5;
-            const bodyW = Math.max(8, nw - 10);
+            const bodyW = nw * 0.84;
+            const bodyX = cx - bodyW / 2;
             const topY = Math.min(yHead, yTail);
             const botY = Math.max(yHead, yTail);
 
-            // LN Semi-transparent body
-            ctx.fillStyle = lnBodyFill;
+            // LN Body translucent mold
+            ctx.fillStyle = bodyFill;
             ctx.fillRect(bodyX, topY, bodyW, Math.max(2, botY - topY));
 
-            // Crisp vertical rails
-            ctx.strokeStyle = lnRailStroke;
-            ctx.lineWidth = 1.7;
+            // Vertical rails (1.5px)
+            ctx.strokeStyle = railStroke;
+            ctx.lineWidth = 1.5;
             ctx.beginPath();
             ctx.moveTo(bodyX + 0.5, topY);
             ctx.lineTo(bodyX + 0.5, botY);
@@ -1639,32 +1668,35 @@
             ctx.lineTo(bodyX + bodyW - 0.5, botY);
             ctx.stroke();
 
-            // Bright rounded horizontal Tail Cap
-            drawRoundedRect(ctx, bodyX - 2, yTail - 3, bodyW + 4, 6, 3);
-            ctx.fillStyle = lnTailFill;
+            // Horizontal Tail Cap
+            drawRoundedRect(ctx, bodyX - 1.5, yTail - 3, bodyW + 3, 6, 3);
+            ctx.fillStyle = tailFill;
             ctx.fill();
+            ctx.strokeStyle = borderStroke;
+            ctx.lineWidth = 1.2;
+            ctx.stroke();
 
-            // Crisp LN Head Bar
+            // LN Head Bar (85% width)
             drawRoundedRect(ctx, nx, yHead - 5.5, nw, 11, 3);
-            ctx.fillStyle = lnHeadFill;
+            ctx.fillStyle = headFill;
             ctx.fill();
-            ctx.strokeStyle = tapStroke;
-            ctx.lineWidth = 1.6;
+            ctx.strokeStyle = borderStroke;
+            ctx.lineWidth = 1.5;
             ctx.stroke();
           } else {
-            // Normal Tap Note Bar (solid, crisp, no tail)
+            // Tap Note Bar (85% width, solid target mold)
             drawRoundedRect(ctx, nx, yHead - 5.5, nw, 11, 3);
-            ctx.fillStyle = tapFill;
+            ctx.fillStyle = headFill;
             ctx.fill();
-            ctx.strokeStyle = tapStroke;
-            ctx.lineWidth = 1.7;
+            ctx.strokeStyle = borderStroke;
+            ctx.lineWidth = 1.5;
             ctx.stroke();
           }
         }
       }
     }
 
-    // 4. Layer 2: Actual Player Input Overlay (.osr) — Ultra High Contrast + Sharp Press & Release Ticks
+    // 4. Layer 2: Actual Player Input (.osr) — Slim High-Contrast Neon Ribbon Centered Over Target
     const inputStartIdx = Math.max(
       0,
       findFirstIndex(analysis.inputs, 'startTime', windowMinMs - 8000)
@@ -1684,47 +1716,76 @@
       const barH = Math.max(6, botY - topY);
 
       const vividColor = getHandColor(inp.hand, colors, true);
-      const borderColor = inp.droppedLn ? colors.danger : vividColor;
+      const ribbonColor = inp.droppedLn ? colors.danger : vividColor;
+      const tickWhite = darkPlayfield ? '#ffffff' : '#0f172a';
 
-      const px = isCircle ? cx - circleRadius * 0.62 : lx + 8;
-      const pw = isCircle ? circleRadius * 1.24 : Math.max(10, laneW - 16);
+      // Slim centered ribbon: 38% lane width for Bar skin, radius * 0.65 for Circle skin
+      const pw = isCircle ? Math.max(7, circleRadius * 0.65) : Math.max(8, laneW * 0.38);
+      const px = cx - pw / 2;
 
-      // Semi-transparent vivid input duration block with crisp border
-      drawRoundedRect(ctx, px, topY, pw, barH, 3);
-      ctx.fillStyle = hexToRgba(vividColor, 0.36);
+      // Solid vivid neon ribbon with subtle glow
+      ctx.save();
+      ctx.shadowColor = ribbonColor;
+      ctx.shadowBlur = darkPlayfield ? 8 : 4;
+      drawRoundedRect(ctx, px, topY, pw, barH, isCircle ? 4 : 3);
+      ctx.fillStyle = hexToRgba(ribbonColor, 0.88);
       ctx.fill();
-      ctx.strokeStyle = borderColor;
-      ctx.lineWidth = 2;
+      ctx.restore();
+
+      // Crisp inner highlight border on ribbon
+      drawRoundedRect(ctx, px, topY, pw, barH, isCircle ? 4 : 3);
+      ctx.strokeStyle = inp.droppedLn ? '#ffffff' : hexToRgba('#ffffff', 0.45);
+      ctx.lineWidth = 1;
       ctx.stroke();
 
-      // SHARP PRESS TICK (Start / KeyDown mark)
-      const pressSpan = pw + 8;
-      ctx.strokeStyle = vividColor;
-      ctx.lineWidth = 3;
-      ctx.beginPath();
-      ctx.moveTo(cx - pressSpan / 2, yPress);
-      ctx.lineTo(cx + pressSpan / 2, yPress);
-      ctx.stroke();
+      if (isCircle) {
+        // Circle Skin: crisp start & release dots on ribbon ends + subtle horizontal alignment ticks
+        const tickHalf = circleRadius * 0.62;
+        ctx.strokeStyle = tickWhite;
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(cx - tickHalf, yPress);
+        ctx.lineTo(cx + tickHalf, yPress);
+        ctx.stroke();
 
-      // Bright center diamond/dot on exact KeyDown moment
-      ctx.fillStyle = '#ffffff';
-      ctx.beginPath();
-      ctx.arc(cx, yPress, 2.8, 0, Math.PI * 2);
-      ctx.fill();
+        // Press Dot
+        ctx.beginPath();
+        ctx.arc(cx, yPress, 3.6, 0, Math.PI * 2);
+        ctx.fillStyle = tickWhite;
+        ctx.fill();
+        ctx.strokeStyle = ribbonColor;
+        ctx.lineWidth = 1.4;
+        ctx.stroke();
 
-      // SHARP RELEASE TICK (End / KeyUp mark)
-      const relSpan = pw + 5;
-      ctx.strokeStyle = inp.droppedLn ? colors.danger : '#ffffff';
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.moveTo(cx - relSpan / 2, yRel);
-      ctx.lineTo(cx + relSpan / 2, yRel);
-      ctx.stroke();
+        // Release Dot
+        ctx.beginPath();
+        ctx.arc(cx, yRel, 3.0, 0, Math.PI * 2);
+        ctx.fillStyle = inp.droppedLn ? colors.danger : tickWhite;
+        ctx.fill();
+        ctx.strokeStyle = ribbonColor;
+        ctx.lineWidth = 1.2;
+        ctx.stroke();
+      } else {
+        // Bar Skin: 60% lane width crisp horizontal Press & Release Ticks
+        const tickW = laneW * 0.6;
+        const tickHalf = tickW / 2;
 
-      ctx.fillStyle = inp.droppedLn ? colors.danger : vividColor;
-      ctx.beginPath();
-      ctx.arc(cx, yRel, 2.2, 0, Math.PI * 2);
-      ctx.fill();
+        // Press Tick (Start / KeyDown)
+        ctx.strokeStyle = tickWhite;
+        ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        ctx.moveTo(cx - tickHalf, yPress);
+        ctx.lineTo(cx + tickHalf, yPress);
+        ctx.stroke();
+
+        // Release Tick (End / KeyUp)
+        ctx.strokeStyle = inp.droppedLn ? colors.danger : tickWhite;
+        ctx.lineWidth = 2.0;
+        ctx.beginPath();
+        ctx.moveTo(cx - tickHalf, yRel);
+        ctx.lineTo(cx + tickHalf, yRel);
+        ctx.stroke();
+      }
 
       // Compact live hit error readout near judgment line
       if (inp.hitError !== null && Math.abs(inp.startTime - playbackTimeMs) <= 220) {
@@ -1738,7 +1799,9 @@
         ctx.font = '700 10px "JetBrains Mono", monospace';
         ctx.textAlign = 'center';
         ctx.fillStyle = errColor;
-        const textY = isDown ? judgmentY - (isCircle ? circleRadius + 10 : 16) : judgmentY + (isCircle ? circleRadius + 16 : 24);
+        const textY = isDown
+          ? judgmentY - (isCircle ? circleRadius + 10 : 16)
+          : judgmentY + (isCircle ? circleRadius + 16 : 24);
         ctx.fillText(errText, cx, textY);
       }
     }
@@ -2027,6 +2090,9 @@
     el.bgDimVal.textContent = `${prefs.bgDim}%`;
     syncAudioControlsUi();
 
+    // Render Score & Judgment Summary Card (Accuracy ScoreV1 + Automatic Grade)
+    renderScoreSummaryCard();
+
     // Overall Replay Stats
     el.statOverallKps.textContent = analysis.overallKps.toFixed(2);
     el.statPeakKps.textContent = analysis.peakKps.toFixed(2);
@@ -2097,6 +2163,71 @@
     renderReplayKpsChart();
     renderReplayPerKey();
     requestAnimationFrame(() => drawReplayCanvas());
+  }
+
+  function computeManiaScoreSummary(osr) {
+    const nMax = osr.nGeki || 0;
+    const n300 = osr.n300 || 0;
+    const n200 = osr.nKatu || 0;
+    const n100 = osr.n100 || 0;
+    const n50 = osr.n50 || 0;
+    const nMiss = osr.nMiss || 0;
+    const totalNotes = nMax + n300 + n200 + n100 + n50 + nMiss;
+
+    const accuracy =
+      totalNotes > 0
+        ? ((300 * (nMax + n300) + 200 * n200 + 100 * n100 + 50 * n50) / (300 * totalNotes)) * 100
+        : 0;
+
+    let grade = 'D';
+    if (totalNotes > 0 && n200 === 0 && n100 === 0 && n50 === 0 && nMiss === 0) {
+      grade = 'SS';
+    } else if (accuracy >= 95) {
+      grade = 'S';
+    } else if (accuracy >= 90) {
+      grade = 'A';
+    } else if (accuracy >= 80) {
+      grade = 'B';
+    } else if (accuracy >= 70) {
+      grade = 'C';
+    }
+
+    return { nMax, n300, n200, n100, n50, nMiss, totalNotes, accuracy, grade };
+  }
+
+  function renderScoreSummaryCard() {
+    if (!parsedOsr) return;
+    const s = computeManiaScoreSummary(parsedOsr);
+
+    el.gradeBadge.textContent = s.grade;
+    el.gradeBadge.dataset.grade = s.grade;
+    el.statAccuracy.textContent = `${s.accuracy.toFixed(2)}%`;
+
+    el.statScore.textContent = parsedOsr.score.toLocaleString();
+    el.statCombo.textContent = `${parsedOsr.maxCombo.toLocaleString()}x`;
+    el.statMods.textContent = parsedOsr.modList.join('');
+    el.statTotalNotes.textContent = s.totalNotes.toLocaleString();
+
+    el.judgeMax.textContent = s.nMax.toLocaleString();
+    el.judge300.textContent = s.n300.toLocaleString();
+    el.judge200.textContent = s.n200.toLocaleString();
+    el.judge100.textContent = s.n100.toLocaleString();
+    el.judge50.textContent = s.n50.toLocaleString();
+    el.judgeMiss.textContent = s.nMiss.toLocaleString();
+
+    const pct = (v) => (s.totalNotes > 0 ? (v / s.totalNotes) * 100 : 0);
+    const setBar = (node, label, count) => {
+      const p = pct(count);
+      node.style.width = `${p.toFixed(2)}%`;
+      node.title = `${label}: ${count.toLocaleString()} (${p.toFixed(1)}%)`;
+    };
+
+    setBar(el.barMax, 'MAX (300g)', s.nMax);
+    setBar(el.bar300, '300', s.n300);
+    setBar(el.bar200, '200', s.n200);
+    setBar(el.bar100, '100', s.n100);
+    setBar(el.bar50, '50', s.n50);
+    setBar(el.barMiss, 'Miss', s.nMiss);
   }
 
   function renderReplayPerKey() {
@@ -2478,6 +2609,9 @@
      ======================================================================== */
   function handleReplayKeyDown(e) {
     if (!isActiveMode || !analysis) return;
+
+    const modal = document.getElementById('guideModal');
+    if (modal && !modal.classList.contains('hidden')) return;
 
     const tag = e.target && e.target.tagName;
     if (tag === 'INPUT' && e.target.type !== 'range') return;

@@ -106,6 +106,12 @@
      ======================================================================== */
   const el = {
     html: document.documentElement,
+    guideBtn: document.getElementById('guideBtn'),
+    guideModal: document.getElementById('guideModal'),
+    guideCloseBtn: document.getElementById('guideCloseBtn'),
+    guideTabGroup: document.getElementById('guideTabGroup'),
+    guideTabUsage: document.getElementById('guideTabUsage'),
+    guideTabGlossary: document.getElementById('guideTabGlossary'),
     soundToggle: document.getElementById('soundToggle'),
     soundLabel: document.getElementById('soundLabel'),
     themeToggle: document.getElementById('themeToggle'),
@@ -2810,7 +2816,42 @@
     return false;
   }
 
+  function isGuideOpen() {
+    return el.guideModal && !el.guideModal.classList.contains('hidden');
+  }
+
+  function openGuideModal() {
+    if (!el.guideModal) return;
+    el.guideModal.classList.remove('hidden');
+    el.guideCloseBtn.focus();
+  }
+
+  function closeGuideModal() {
+    if (!el.guideModal) return;
+    el.guideModal.classList.add('hidden');
+    el.guideBtn.focus();
+  }
+
+  function setGuideTab(tabName) {
+    const isUsage = tabName === 'usage';
+    el.guideTabUsage.classList.toggle('hidden', !isUsage);
+    el.guideTabGlossary.classList.toggle('hidden', isUsage);
+    el.guideTabGroup.querySelectorAll('.seg-btn').forEach((btn) => {
+      const active = btn.dataset.tab === tabName;
+      btn.classList.toggle('active', active);
+      btn.setAttribute('aria-selected', String(active));
+    });
+  }
+
   function handleKeyDown(e) {
+    if (isGuideOpen()) {
+      if (e.code === 'Escape') {
+        e.preventDefault();
+        closeGuideModal();
+      }
+      return;
+    }
+
     if (config.testType === 'replay') return;
     const now = performance.now();
 
@@ -2921,6 +2962,7 @@
   }
 
   function handleKeyUp(e) {
+    if (isGuideOpen()) return;
     if (config.testType === 'replay') return;
     const now = performance.now();
     const binds = getActiveKeybinds();
@@ -2994,6 +3036,26 @@
      Control Event Listeners
      ======================================================================== */
   function bindEvents() {
+    el.guideBtn.addEventListener('click', () => {
+      el.guideBtn.blur();
+      openGuideModal();
+    });
+
+    el.guideCloseBtn.addEventListener('click', closeGuideModal);
+
+    el.guideModal.addEventListener('click', (e) => {
+      if (e.target === el.guideModal) {
+        closeGuideModal();
+      }
+    });
+
+    el.guideTabGroup.addEventListener('click', (e) => {
+      const btn = e.target.closest('.seg-btn');
+      if (!btn) return;
+      btn.blur();
+      setGuideTab(btn.dataset.tab);
+    });
+
     el.soundToggle.addEventListener('click', () => {
       el.soundToggle.blur();
       applySoundSetting(!config.soundEnabled);

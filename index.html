@@ -22,24 +22,35 @@
     <!-- Header -->
     <header class="topbar">
       <div class="brand">
-        <a
-          href="https://fikrisalim-ra.github.io/PE-LAB/"
-          target="_blank"
-          rel="noopener noreferrer"
-          class="pelab-link"
-          title="Menuju Portal PE-LAB"
-          aria-label="Menuju Portal PE-LAB"
-        >
-          <img src="./T_Treasure131_UI.avif" alt="PE-LAB" class="pelab-icon" width="32" height="32" />
-          <span class="pelab-tag">PE-LAB</span>
-        </a>
+        <div class="app-logo-wrap" aria-hidden="true">
+          <img src="./Pengukuran.png" alt="Logo Pengukuran" class="app-logo-img" width="40" height="40" />
+        </div>
         <div class="brand-text">
-          <h1>Pengukuran</h1>
-          <p class="brand-sub">Benchmark KPS, Konsistensi, LN Release &amp; Replay (.osr) Analyzer</p>
+          <div class="brand-title-row">
+            <h1>Pengukuran</h1>
+            <span class="rhythm-pill mono">RHYTHM BENCHMARK · 4K–8K</span>
+          </div>
+          <p class="brand-sub">
+            Uji KPS, Unstable Rate, Long Note &amp; Bedah Replay osu!mania
+            <span class="brand-sep">·</span>
+            <a href="https://fikrisalim-ra.github.io/PE-LAB/" target="_blank" rel="noopener noreferrer" class="brand-by-link">by PE-LAB</a>
+          </p>
         </div>
       </div>
 
       <div class="topbar-actions">
+        <button
+          id="guideBtn"
+          class="icon-btn"
+          type="button"
+          aria-haspopup="dialog"
+          aria-controls="guideModal"
+          title="Panduan Penggunaan &amp; Glosarium Istilah"
+        >
+          <span class="guide-q mono" aria-hidden="true">?</span>
+          <span class="btn-label">Panduan</span>
+        </button>
+
         <button
           id="soundToggle"
           class="icon-btn"
@@ -256,7 +267,10 @@
               <span class="hud-value mono" id="hudRightKps">0.00</span>
             </div>
             <div class="hud-item">
-              <span class="hud-label" id="hudUrLabel">Live UR</span>
+              <span class="hud-label">
+                <span id="hudUrLabel">Live UR</span>
+                <span class="info-tip" tabindex="0" data-tip="Unstable Rate: 10 × standar deviasi interval ketukan (ms). Makin kecil makin stabil.">ⓘ</span>
+              </span>
               <span class="hud-value mono" id="hudUr">—</span>
             </div>
           </div>
@@ -362,7 +376,10 @@
                       <span class="metric-val mono" id="resLeftVal1">0.00</span>
                     </div>
                     <div class="hand-metric">
-                      <span class="metric-label" id="resLeftLabel2">UR Kiri</span>
+                      <span class="metric-label">
+                        <span id="resLeftLabel2">UR Kiri</span>
+                        <span class="info-tip" tabindex="0" data-tip="Unstable Rate: 10 × standar deviasi timing (ms). Angka lebih rendah berarti lebih konsisten.">ⓘ</span>
+                      </span>
                       <span class="metric-val mono" id="resLeftVal2">—</span>
                     </div>
                     <div class="hand-metric hidden" id="resLeftMetric3">
@@ -383,7 +400,10 @@
                       <span class="metric-val mono" id="resRightVal1">0.00</span>
                     </div>
                     <div class="hand-metric">
-                      <span class="metric-label" id="resRightLabel2">UR Kanan</span>
+                      <span class="metric-label">
+                        <span id="resRightLabel2">UR Kanan</span>
+                        <span class="info-tip" tabindex="0" data-tip="Unstable Rate: 10 × standar deviasi timing (ms). Angka lebih rendah berarti lebih konsisten.">ⓘ</span>
+                      </span>
                       <span class="metric-val mono" id="resRightVal2">—</span>
                     </div>
                     <div class="hand-metric hidden" id="resRightMetric3">
@@ -559,6 +579,25 @@
               </div>
             </div>
 
+            <!-- Visual Legend Above Replay Canvas -->
+            <div class="visualizer-meta replay-legend-top">
+              <div class="legend">
+                <span id="replayLegendOsu" class="legend-item hidden">
+                  <i class="legend-swatch-target" aria-hidden="true"></i>Target Map (.osu)
+                </span>
+                <span class="legend-item">
+                  <i class="legend-swatch-ribbon ribbon-left" aria-hidden="true"></i>Input Kiri (.osr)
+                </span>
+                <span id="replayLegendCenter" class="legend-item hidden">
+                  <i class="legend-swatch-ribbon ribbon-center" aria-hidden="true"></i>Input Thumb (.osr)
+                </span>
+                <span class="legend-item">
+                  <i class="legend-swatch-ribbon ribbon-right" aria-hidden="true"></i>Input Kanan (.osr)
+                </span>
+              </div>
+              <span class="rebind-hint">Shortcut: <kbd>Space</kbd> Play/Pause · <kbd>←</kbd>/<kbd>→</kbd> ±5s</span>
+            </div>
+
             <!-- Resizable Replay Canvas Stage -->
             <div class="replay-stage-resizable">
               <div id="replayCanvasBox" class="replay-canvas-box">
@@ -574,17 +613,6 @@
               >
                 <span class="resize-grip" aria-hidden="true"></span>
               </div>
-            </div>
-
-            <!-- Legend -->
-            <div class="visualizer-meta">
-              <div class="legend">
-                <span class="legend-item"><i class="dot dot-left"></i>Input Kiri (.osr)</span>
-                <span id="replayLegendCenter" class="legend-item hidden"><i class="dot dot-center"></i>Input Thumb (.osr)</span>
-                <span class="legend-item"><i class="dot dot-right"></i>Input Kanan (.osr)</span>
-                <span id="replayLegendOsu" class="legend-item hidden"><i class="dot dot-osu"></i>Note / LN Asli (.osu)</span>
-              </div>
-              <span class="rebind-hint">Shortcut: <kbd>Space</kbd> Play/Pause · <kbd>←</kbd>/<kbd>→</kbd> ±5s</span>
             </div>
 
             <!-- Playback Controls -->
@@ -652,6 +680,76 @@
             </div>
           </section>
 
+          <!-- Replay Score & Judgment Summary Card -->
+          <section class="panel replay-score-panel" aria-label="Ringkasan skor dan judgment replay">
+            <div class="score-card-top">
+              <div class="score-grade-block">
+                <div id="repGradeBadge" class="grade-badge mono" data-grade="S">S</div>
+                <div class="score-acc-block">
+                  <span class="control-label">Akurasi (ScoreV1)</span>
+                  <span id="repStatAccuracy" class="score-acc-val mono">0.00%</span>
+                </div>
+              </div>
+
+              <div class="score-primary-grid">
+                <div class="score-kv">
+                  <span class="hud-label">Total Score</span>
+                  <strong id="repStatScore" class="mono">0</strong>
+                </div>
+                <div class="score-kv">
+                  <span class="hud-label">Max Combo</span>
+                  <strong id="repStatCombo" class="mono">0x</strong>
+                </div>
+                <div class="score-kv">
+                  <span class="hud-label">Mods</span>
+                  <strong id="repStatMods" class="mono">NoMod</strong>
+                </div>
+                <div class="score-kv">
+                  <span class="hud-label">Total Notes</span>
+                  <strong id="repStatTotalNotes" class="mono">0</strong>
+                </div>
+              </div>
+            </div>
+
+            <!-- Colored Judgment Breakdown -->
+            <div class="judgment-grid">
+              <div class="judge-item judge-max">
+                <span class="judge-name">MAX (300g)</span>
+                <strong id="repJudgeMax" class="mono">0</strong>
+              </div>
+              <div class="judge-item judge-300">
+                <span class="judge-name">300</span>
+                <strong id="repJudge300" class="mono">0</strong>
+              </div>
+              <div class="judge-item judge-200">
+                <span class="judge-name">200</span>
+                <strong id="repJudge200" class="mono">0</strong>
+              </div>
+              <div class="judge-item judge-100">
+                <span class="judge-name">100</span>
+                <strong id="repJudge100" class="mono">0</strong>
+              </div>
+              <div class="judge-item judge-50">
+                <span class="judge-name">50</span>
+                <strong id="repJudge50" class="mono">0</strong>
+              </div>
+              <div class="judge-item judge-miss">
+                <span class="judge-name">Miss</span>
+                <strong id="repJudgeMiss" class="mono">0</strong>
+              </div>
+            </div>
+
+            <!-- Stacked Judgment Proportion Bar -->
+            <div id="repJudgeBar" class="judge-stacked-bar" role="img" aria-label="Proporsi judgment MAX hingga Miss">
+              <div id="repBarMax" class="jbar-seg jbar-max" style="width: 0%"></div>
+              <div id="repBar300" class="jbar-seg jbar-300" style="width: 0%"></div>
+              <div id="repBar200" class="jbar-seg jbar-200" style="width: 0%"></div>
+              <div id="repBar100" class="jbar-seg jbar-100" style="width: 0%"></div>
+              <div id="repBar50" class="jbar-seg jbar-50" style="width: 0%"></div>
+              <div id="repBarMiss" class="jbar-seg jbar-miss" style="width: 0%"></div>
+            </div>
+          </section>
+
           <!-- Replay Overall Telemetry Strip -->
           <section class="panel">
             <div class="section-head">
@@ -708,11 +806,17 @@
                     <span class="metric-val mono" id="repLeftHold">0.0ms</span>
                   </div>
                   <div class="hand-metric hidden" id="repLeftHitErrWrap">
-                    <span class="metric-label">Hit Error / UR</span>
+                    <span class="metric-label">
+                      Hit Error / UR
+                      <span class="info-tip" tabindex="0" data-tip="Selisih rata-rata waktu tekan vs note asli (- Early, + Late) &amp; Unstable Rate tangan kiri.">ⓘ</span>
+                    </span>
                     <span class="metric-val mono" id="repLeftHitErr">—</span>
                   </div>
                   <div class="hand-metric hidden" id="repLeftLnErrWrap">
-                    <span class="metric-label">LN Rel. Err / UR</span>
+                    <span class="metric-label">
+                      LN Rel. Err / UR
+                      <span class="info-tip" tabindex="0" data-tip="Selisih waktu lepas Long Note vs ekor asli (- Early/Dropped, + Late) &amp; Release UR tangan kiri.">ⓘ</span>
+                    </span>
                     <span class="metric-val mono" id="repLeftLnErr">—</span>
                   </div>
                 </div>
@@ -733,11 +837,17 @@
                     <span class="metric-val mono" id="repRightHold">0.0ms</span>
                   </div>
                   <div class="hand-metric hidden" id="repRightHitErrWrap">
-                    <span class="metric-label">Hit Error / UR</span>
+                    <span class="metric-label">
+                      Hit Error / UR
+                      <span class="info-tip" tabindex="0" data-tip="Selisih rata-rata waktu tekan vs note asli (- Early, + Late) &amp; Unstable Rate tangan kanan.">ⓘ</span>
+                    </span>
                     <span class="metric-val mono" id="repRightHitErr">—</span>
                   </div>
                   <div class="hand-metric hidden" id="repRightLnErrWrap">
-                    <span class="metric-label">LN Rel. Err / UR</span>
+                    <span class="metric-label">
+                      LN Rel. Err / UR
+                      <span class="info-tip" tabindex="0" data-tip="Selisih waktu lepas Long Note vs ekor asli (- Early/Dropped, + Late) &amp; Release UR tangan kanan.">ⓘ</span>
+                    </span>
                     <span class="metric-val mono" id="repRightLnErr">—</span>
                   </div>
                 </div>
@@ -839,6 +949,88 @@
         (original by arctic, rewritten by Ckris)
       </p>
     </footer>
+  </div>
+
+  <!-- Panduan & Glosarium Modal -->
+  <div id="guideModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="guideModalTitle">
+    <div class="modal-card">
+      <div class="modal-head">
+        <div>
+          <h2 id="guideModalTitle">Panduan &amp; Glosarium Pengukuran</h2>
+          <p class="section-sub">Cara pakai tiap mode benchmark dan arti istilah metrik rhythm game</p>
+        </div>
+        <button id="guideCloseBtn" class="icon-btn" type="button" aria-label="Tutup panduan">✕</button>
+      </div>
+
+      <div id="guideTabGroup" class="segmented modal-tabs" role="tablist" aria-label="Tab panduan">
+        <button type="button" class="seg-btn active" role="tab" aria-selected="true" data-tab="usage">Cara Pakai</button>
+        <button type="button" class="seg-btn" role="tab" aria-selected="false" data-tab="glossary">Glosarium Istilah</button>
+      </div>
+
+      <!-- Tab 1: Cara Pakai -->
+      <div id="guideTabUsage" class="modal-body" role="tabpanel">
+        <div class="guide-section">
+          <h3>4 Mode Benchmark</h3>
+          <ul class="guide-list">
+            <li><strong>Time:</strong> Uji kecepatan &amp; stamina dalam batas waktu (5s–30s / custom). Dilengkapi <em>Key Overlay Trail</em> dan grafik stamina Kiri vs Kanan.</li>
+            <li><strong>Clicks:</strong> Uji kecepatan mencapai target jumlah ketukan tertentu (50–200 taps / custom).</li>
+            <li><strong>LN Release:</strong> Simulasi jatuh Long Note (<em>Single</em>, <em>Alternating</em>, <em>Staggered / release hell</em>) untuk melatih presisi lepas tombol.</li>
+            <li><strong>Replay (.osr / .osz):</strong> Upload file replay <code>.osr</code> osu!mania (opsional + file <code>.osu</code> atau <code>.osz</code>) buat memutar ulang dengan audio, background, dan analisis error Kiri vs Kanan 100% lokal di browser.</li>
+          </ul>
+        </div>
+
+        <div class="guide-section">
+          <h3>Shortcut Keyboard</h3>
+          <div class="shortcut-grid">
+            <div class="shortcut-item"><kbd>Esc</kbd> / <kbd>Tab</kbd><span>Reset / Retry cepat (Time, Clicks, LN)</span></div>
+            <div class="shortcut-item"><kbd>Space</kbd><span>Play / Pause di Replay Viewer</span></div>
+            <div class="shortcut-item"><kbd>←</kbd> / <kbd>→</kbd><span>Lompat mundur -5s / maju +5s di Replay</span></div>
+            <div class="shortcut-item"><kbd>Klik Grafik</kbd><span>Langsung lompat ke detik tersebut di Replay</span></div>
+          </div>
+        </div>
+
+        <div class="guide-section">
+          <h3>Cara Baca Visual Replay Viewer</h3>
+          <p class="guide-text">
+            <strong>Target Map (.osu)</strong> digambar lebar dan netral (abu-abu/putih transparan) sebagai patokan di layer bawah. Di atasnya, <strong>Input Kamu (.osr)</strong> digambar sebagai pita ramping berwarna terang (<strong>Cyan = Kiri</strong>, <strong>Ungu = Kanan</strong>) dengan garis penanda awal (tekan) dan akhir (lepas). Jika garis awal pita ada di <em>bawah</em> kepala note (pada Downscroll), artinya kamu menekan <strong>Early</strong>; jika di <em>atas</em>, berarti <strong>Late</strong>.
+          </p>
+        </div>
+      </div>
+
+      <!-- Tab 2: Glosarium Istilah -->
+      <div id="guideTabGlossary" class="modal-body hidden" role="tabpanel">
+        <dl class="glossary-list">
+          <div class="glossary-item">
+            <dt>KPS (Keys Per Second)</dt>
+            <dd>Jumlah ketukan tombol per detik. Dipakai untuk mengukur kecepatan rata-rata maupun puncak (<em>Peak KPS</em>) tangan kiri vs kanan.</dd>
+          </div>
+          <div class="glossary-item">
+            <dt>UR (Unstable Rate)</dt>
+            <dd>Skor konsistensi khas osu! dengan rumus <code>10 × standar deviasi</code> timing (ms). <strong>Makin kecil angkanya, makin stabil ritmemu.</strong></dd>
+          </div>
+          <div class="glossary-item">
+            <dt>Hit Error (Early / Late)</dt>
+            <dd>Selisih waktu antara saat kamu menekan tombol vs waktu asli note di beatmap (dalam ms). Nilai <strong>negatif (-)</strong> berarti <em>Early</em> (kecepetan), <strong>positif (+)</strong> berarti <em>Late</em> (telat).</dd>
+          </div>
+          <div class="glossary-item">
+            <dt>LN Release Error</dt>
+            <dd>Selisih waktu saat kamu melepas tombol Long Note dibanding posisi ekor aslinya (ms). Nilai positif besar menandakan jari lengket (<em>sticky finger / release hell</em>).</dd>
+          </div>
+          <div class="glossary-item">
+            <dt>Dropped LN</dt>
+            <dd>Long Note yang dilepas terlalu cepat (lebih dari 100ms sebelum ekor aslinya selesai), ditandai dengan garis tepi merah di Replay Viewer.</dd>
+          </div>
+          <div class="glossary-item">
+            <dt>Hand Balance</dt>
+            <dd>Rasio persentase beban ketukan antara Tangan Kiri vs Tangan Kanan (ideal dekat 50% / 50% untuk pola seimbang).</dd>
+          </div>
+          <div class="glossary-item">
+            <dt>Avg Hold Time</dt>
+            <dd>Rata-rata lama tombol ditahan sebelum dilepas (dalam ms). Berguna untuk mendeteksi jari mana yang paling lambat mengangkat atau rawan <em>fingerlock</em>.</dd>
+          </div>
+        </dl>
+      </div>
+    </div>
   </div>
 </body>
 </html>
