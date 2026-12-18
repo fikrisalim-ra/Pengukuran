@@ -23,10 +23,10 @@
     lnCount: [20, 40, 60],
   };
 
-  const LN_SCROLL_SPEEDS = {
-    slow: { pxPerSec: 300, label: 'Pelan' },
-    medium: { pxPerSec: 460, label: 'Sedang' },
-    fast: { pxPerSec: 660, label: 'Cepat' },
+  const LEGACY_LN_SCROLL_MAP = {
+    slow: 350,
+    medium: 560,
+    fast: 750,
   };
 
   const LN_PATTERN_LABELS = {
@@ -134,7 +134,8 @@
 
     lnSettingsRow: document.getElementById('lnSettingsRow'),
     lnPatternGroup: document.getElementById('lnPatternGroup'),
-    lnScrollSpeedGroup: document.getElementById('lnScrollSpeedGroup'),
+    lnScrollSpeedSlider: document.getElementById('lnScrollSpeedSlider'),
+    lnScrollSpeedVal: document.getElementById('lnScrollSpeedVal'),
     lnHoldPresetGroup: document.getElementById('lnHoldPresetGroup'),
     customLnHoldInput: document.getElementById('customLnHoldInput'),
     lnCountPresetGroup: document.getElementById('lnCountPresetGroup'),
@@ -391,7 +392,7 @@
       trailHeight: 180,
       lnHeight: 260,
       lnPattern: 'single', // 'single' | 'alternating' | 'staggered'
-      lnScrollSpeed: 'medium', // 'slow' | 'medium' | 'fast'
+      lnScrollSpeed: 560, // 250 - 1100 px/s (same scale as Replay Viewer)
       lnTargetHold: 250,
       lnTargetCount: 20,
       centerAssign: 'center', // 'left' | 'center' | 'right'
@@ -432,9 +433,10 @@
         lnPattern: ['single', 'alternating', 'staggered'].includes(parsed.lnPattern)
           ? parsed.lnPattern
           : fallback.lnPattern,
-        lnScrollSpeed: ['slow', 'medium', 'fast'].includes(parsed.lnScrollSpeed)
-          ? parsed.lnScrollSpeed
-          : fallback.lnScrollSpeed,
+        lnScrollSpeed:
+          typeof parsed.lnScrollSpeed === 'string' && LEGACY_LN_SCROLL_MAP[parsed.lnScrollSpeed]
+            ? LEGACY_LN_SCROLL_MAP[parsed.lnScrollSpeed]
+            : clampNumber(parsed.lnScrollSpeed, 250, 1100, fallback.lnScrollSpeed),
         lnTargetHold: clampNumber(parsed.lnTargetHold, 50, 3000, fallback.lnTargetHold),
         lnTargetCount: clampNumber(parsed.lnTargetCount, 4, 500, fallback.lnTargetCount),
         centerAssign: ['left', 'center', 'right'].includes(parsed.centerAssign)
@@ -664,10 +666,9 @@
         btn.classList.toggle('active', btn.dataset.pattern === config.lnPattern);
       });
 
-      // Scroll Speed
-      el.lnScrollSpeedGroup.querySelectorAll('.seg-btn').forEach((btn) => {
-        btn.classList.toggle('active', btn.dataset.speed === config.lnScrollSpeed);
-      });
+      // Scroll Speed Slider (same 250-1100 px/s range as Replay)
+      el.lnScrollSpeedSlider.value = String(config.lnScrollSpeed);
+      el.lnScrollSpeedVal.textContent = `${config.lnScrollSpeed} px/s`;
 
       // Hold preset & custom
       const isHoldPreset = PRESETS.lnHold.includes(config.lnTargetHold);
@@ -697,8 +698,7 @@
         countWrap.classList.add('active');
       }
 
-      const speedMeta = LN_SCROLL_SPEEDS[config.lnScrollSpeed] || LN_SCROLL_SPEEDS.medium;
-      el.lnStageBadge.textContent = `${LN_PATTERN_LABELS[config.lnPattern]} · ${speedMeta.label} · ${config.lnTargetHold}ms`;
+      el.lnStageBadge.textContent = `${LN_PATTERN_LABELS[config.lnPattern]} · ${config.lnScrollSpeed} px/s · ${config.lnTargetHold}ms`;
     }
 
     // Odd-key center option (5K & 7K)
@@ -1034,7 +1034,7 @@
   function drawLnReceptorLane(ctx, width, height, now, colors) {
     const binds = getActiveKeybinds();
     const judgmentY = height - 28;
-    const scrollPxPerSec = (LN_SCROLL_SPEEDS[config.lnScrollSpeed] || LN_SCROLL_SPEEDS.medium).pxPerSec;
+    const scrollPxPerSec = Number(config.lnScrollSpeed) || 560;
     const relNow = appState === 'running' ? now - session.startTime : 0;
 
     // Draw vertical receptor columns
@@ -1863,7 +1863,7 @@
     if (!parent) return;
 
     const width = parent.clientWidth || 500;
-    const height = parent.clientHeight || 86;
+    const height = parent.clientHeight || 148;
     const dpr = window.devicePixelRatio || 1;
 
     if (canvas.width !== Math.round(width * dpr) || canvas.height !== Math.round(height * dpr)) {
@@ -1880,10 +1880,10 @@
     const isBpm = config.chartUnit === 'bpm';
     const scaleMult = isBpm ? KPS_TO_BPM : 1;
 
-    const padTop = 10;
-    const padBottom = 10;
-    const padLeft = 8;
-    const padRight = isBpm ? 46 : 38;
+    const padTop = 14;
+    const padBottom = 14;
+    const padLeft = 10;
+    const padRight = isBpm ? 48 : 40;
     const plotW = Math.max(10, width - padLeft - padRight);
     const plotH = Math.max(10, height - padTop - padBottom);
 
@@ -1895,7 +1895,7 @@
       if (lv > peak) peak = lv;
       if (rv > peak) peak = rv;
     }
-    const stepUnit = isBpm ? 30 : 2;
+    const stepUnit = isBpm ? 40 : 4;
     const maxVal = Math.ceil((peak * 1.18) / stepUnit) * stepUnit;
 
     ctx.strokeStyle = colors.grid;
@@ -1904,13 +1904,13 @@
     ctx.fillStyle = colors.tick;
     ctx.textAlign = 'right';
 
-    [0, 0.5, 1].forEach((ratio) => {
+    [0, 0.25, 0.5, 0.75, 1].forEach((ratio) => {
       const y = padTop + plotH * (1 - ratio);
       ctx.beginPath();
       ctx.moveTo(padLeft, y);
       ctx.lineTo(padLeft + plotW, y);
       ctx.stroke();
-      ctx.fillText((maxVal * ratio).toFixed(0), width - 6, y + 3);
+      ctx.fillText((maxVal * ratio).toFixed(0), width - 8, y + 3);
     });
 
     if (liveChartPoints.length < 2) {
@@ -1943,7 +1943,7 @@
       if (!started) return;
 
       ctx.strokeStyle = strokeColor;
-      ctx.lineWidth = 2;
+      ctx.lineWidth = 2.4;
       ctx.lineJoin = 'round';
       ctx.lineCap = 'round';
       ctx.stroke();
@@ -1953,7 +1953,7 @@
       ctx.lineTo(mapX(lastPt.t), padTop + plotH);
       ctx.lineTo(mapX(firstVisible.t), padTop + plotH);
       ctx.closePath();
-      ctx.fillStyle = hexToRgba(strokeColor, 0.1);
+      ctx.fillStyle = hexToRgba(strokeColor, 0.14);
       ctx.fill();
     };
 
@@ -3288,16 +3288,15 @@
       resetTest(false, false);
     });
 
-    el.lnScrollSpeedGroup.addEventListener('click', (e) => {
-      const btn = e.target.closest('.seg-btn');
-      if (!btn) return;
-      btn.blur();
-      const spd = btn.dataset.speed;
-      if (spd === config.lnScrollSpeed) return;
-      config.lnScrollSpeed = spd;
+    el.lnScrollSpeedSlider.addEventListener('input', () => {
+      config.lnScrollSpeed = clampNumber(el.lnScrollSpeedSlider.value, 250, 1100, 560);
+      el.lnScrollSpeedVal.textContent = `${config.lnScrollSpeed} px/s`;
+      el.lnStageBadge.textContent = `${LN_PATTERN_LABELS[config.lnPattern]} · ${config.lnScrollSpeed} px/s · ${config.lnTargetHold}ms`;
       saveConfig();
-      renderControls();
-      resetTest(false, false);
+      drawStageCanvas(performance.now());
+    });
+    el.lnScrollSpeedSlider.addEventListener('change', () => {
+      el.lnScrollSpeedSlider.blur();
     });
 
     // LN Hold & Count

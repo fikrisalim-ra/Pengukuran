@@ -146,11 +146,18 @@
 
           <div class="control-group">
             <span class="control-label">Scroll Speed</span>
-            <div id="lnScrollSpeedGroup" class="segmented" role="radiogroup" aria-label="Pilih kecepatan jatuh LN">
-              <button type="button" class="seg-btn" data-speed="slow">Pelan</button>
-              <button type="button" class="seg-btn active" data-speed="medium">Sedang</button>
-              <button type="button" class="seg-btn" data-speed="fast">Cepat</button>
-            </div>
+            <label class="ln-speed-slider-box" for="lnScrollSpeedSlider">
+              <input
+                id="lnScrollSpeedSlider"
+                type="range"
+                min="250"
+                max="1100"
+                step="25"
+                value="560"
+                aria-label="Kecepatan jatuh Long Note (px per detik)"
+              />
+              <span id="lnScrollSpeedVal" class="mono">560 px/s</span>
+            </label>
           </div>
 
           <div class="control-group control-group-grow">
