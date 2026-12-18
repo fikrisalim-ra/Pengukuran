@@ -53,7 +53,9 @@
   const LIVE_CHART_HISTORY_MS = 12000;
   const LIVE_CHART_SAMPLE_MS = 50;
 
-  const BLOCKED_REBIND_CODES = new Set(['Escape', 'Tab']);
+  const BLOCKED_REBIND_CODES = new Set(['Escape', 'Tab', 'Backquote']);
+  const MIN_STAGE_HEIGHT = 140;
+  const MAX_STAGE_HEIGHT = 560;
 
   /* ========================================================================
      State
@@ -167,6 +169,7 @@
     lnStageBadge: document.getElementById('lnStageBadge'),
     laneCanvasBox: document.getElementById('laneCanvasBox'),
     laneCanvas: document.getElementById('laneCanvas'),
+    stageResizeHandle: document.getElementById('stageResizeHandle'),
 
     keyVisualizer: document.getElementById('keyVisualizer'),
     legendCenter: document.getElementById('legendCenter'),
@@ -314,7 +317,7 @@
       rate = 1.0;
     } else if (kind === 'retry') {
       key = 'retry';
-      volume = 0.5;
+      volume = 0.92;
       rate = 1.0;
     }
 
@@ -377,6 +380,8 @@
       targetTime: 10,
       targetClicks: 100,
       trailSpeed: 360,
+      trailHeight: 180,
+      lnHeight: 260,
       lnPattern: 'single', // 'single' | 'alternating' | 'staggered'
       lnScrollSpeed: 'medium', // 'slow' | 'medium' | 'fast'
       lnTargetHold: 250,
@@ -413,6 +418,8 @@
         targetTime: clampNumber(parsed.targetTime, 1, 300, fallback.targetTime),
         targetClicks: clampNumber(parsed.targetClicks, 1, 10000, fallback.targetClicks),
         trailSpeed: clampNumber(parsed.trailSpeed, 180, 700, fallback.trailSpeed),
+        trailHeight: clampNumber(parsed.trailHeight, MIN_STAGE_HEIGHT, MAX_STAGE_HEIGHT, fallback.trailHeight),
+        lnHeight: clampNumber(parsed.lnHeight, MIN_STAGE_HEIGHT, MAX_STAGE_HEIGHT, fallback.lnHeight),
         lnPattern: ['single', 'alternating', 'staggered'].includes(parsed.lnPattern)
           ? parsed.lnPattern
           : fallback.lnPattern,
@@ -607,6 +614,7 @@
     // Stage toolbar & canvas height mode
     el.laneCanvasBox.classList.toggle('mode-ln', isLn);
     el.laneCanvasBox.classList.toggle('mode-trail', !isLn);
+    applyStageHeight(isLn ? config.lnHeight : config.trailHeight);
     el.stageModeTitle.textContent = isLn ? 'Vertical Receptor Lane (Downscroll)' : 'Key Overlay Trail';
     el.trailSpeedControl.classList.toggle('hidden', isLn);
     el.lnStageBadge.classList.toggle('hidden', !isLn);
@@ -763,6 +771,55 @@
       measureLaneRects();
       drawStageCanvas(performance.now());
     });
+  }
+
+  function applyStageHeight(heightPx) {
+    const clamped = clampNumber(heightPx, MIN_STAGE_HEIGHT, MAX_STAGE_HEIGHT, 180);
+    if (config.testType === 'ln') config.lnHeight = clamped;
+    else config.trailHeight = clamped;
+    if (el.laneCanvasBox) {
+      el.laneCanvasBox.style.height = `${clamped}px`;
+    }
+  }
+
+  function setupStageResizeHandle() {
+    const handle = el.stageResizeHandle;
+    if (!handle || !el.laneCanvasBox) return;
+
+    let dragging = false;
+    let startY = 0;
+    let startHeight = 180;
+
+    handle.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      dragging = true;
+      startY = e.clientY;
+      startHeight = el.laneCanvasBox.getBoundingClientRect().height || 180;
+      handle.classList.add('dragging');
+      handle.setPointerCapture(e.pointerId);
+    });
+
+    handle.addEventListener('pointermove', (e) => {
+      if (!dragging) return;
+      applyStageHeight(startHeight + (e.clientY - startY));
+      measureLaneRects();
+      drawStageCanvas(performance.now());
+    });
+
+    const endDrag = (e) => {
+      if (!dragging) return;
+      dragging = false;
+      handle.classList.remove('dragging');
+      if (handle.hasPointerCapture && handle.hasPointerCapture(e.pointerId)) {
+        handle.releasePointerCapture(e.pointerId);
+      }
+      saveConfig();
+      measureLaneRects();
+      drawStageCanvas(performance.now());
+    };
+
+    handle.addEventListener('pointerup', endDrag);
+    handle.addEventListener('pointercancel', endDrag);
   }
 
   function measureLaneRects() {
@@ -1293,7 +1350,8 @@
         showToast('Pengaturan keybind dibatalkan.');
         return;
       }
-      showToast('Tombol Tab dipakai buat shortcut Reset/Retry. Pilih tombol lain ya.');
+      const keyLabel = newCode === 'Backquote' ? '`' : 'Tab';
+      showToast(`Tombol ${keyLabel} dipakai buat shortcut Reset/Retry. Pilih tombol lain ya.`);
       return;
     }
 
@@ -2869,8 +2927,8 @@
       return;
     }
 
-    // Quick Reset / Retry shortcuts (Esc or Tab) with 800ms post-test cooldown
-    if (e.code === 'Escape' || e.code === 'Tab') {
+    // Quick Reset / Retry shortcuts (Esc, Tab, or Backquote `) with 800ms post-test cooldown
+    if (e.code === 'Escape' || e.code === 'Tab' || e.code === 'Backquote') {
       e.preventDefault();
       if (e.repeat) return;
       if (isInCooldown()) return;
@@ -3254,6 +3312,7 @@
     }
     applyTheme(config.theme);
     applySoundSetting(config.soundEnabled);
+    setupStageResizeHandle();
     renderControls();
     resetTest(true, false);
     bindEvents();

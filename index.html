@@ -22,9 +22,7 @@
     <!-- Header -->
     <header class="topbar">
       <div class="brand">
-        <div class="app-logo-wrap" aria-hidden="true">
-          <img src="./Pengukuran.png" alt="Logo Pengukuran" class="app-logo-img" width="40" height="40" />
-        </div>
+        <img src="./Pengukuran.png" alt="Logo Pengukuran" class="app-logo-img" width="42" height="42" />
         <div class="brand-text">
           <div class="brand-title-row">
             <h1>Pengukuran</h1>
@@ -236,10 +234,11 @@
               <button id="resetKeybindsBtn" class="ghost-btn" type="button" title="Kembalikan keybind default untuk mode ini">
                 Default
               </button>
-              <button id="resetBtn" class="primary-btn" type="button" title="Reset / Retry (Esc atau Tab)">
+              <button id="resetBtn" class="primary-btn" type="button" title="Reset / Retry (Esc, Tab, atau `)">
                 <span>Reset / Retry</span>
                 <kbd>Esc</kbd>
                 <kbd>Tab</kbd>
+                <kbd>`</kbd>
               </button>
             </div>
           </div>
@@ -303,8 +302,20 @@
             </div>
 
             <div class="playfield-stage" id="playfieldStage">
-              <div id="laneCanvasBox" class="lane-canvas-box mode-trail">
-                <canvas id="laneCanvas" aria-label="Area visual Key Trail atau Vertical LN Receptor Lane"></canvas>
+              <div class="stage-resizable">
+                <div id="laneCanvasBox" class="lane-canvas-box mode-trail">
+                  <canvas id="laneCanvas" aria-label="Area visual Key Trail atau Vertical LN Receptor Lane"></canvas>
+                </div>
+                <div
+                  id="stageResizeHandle"
+                  class="replay-resize-handle"
+                  role="separator"
+                  aria-orientation="horizontal"
+                  aria-label="Tarik ke atas atau bawah untuk ubah tinggi area Key Trail / LN"
+                  title="Tarik vertikal untuk mengubah tinggi canvas (140px–560px)"
+                >
+                  <span class="resize-grip" aria-hidden="true"></span>
+                </div>
               </div>
 
               <div id="keyVisualizer" class="key-visualizer" role="group" aria-label="Live Key Visualizer">
@@ -535,6 +546,16 @@
                   <button type="button" class="seg-btn active" data-skin="bar">Bar</button>
                   <button type="button" class="seg-btn" data-skin="circle">Circle</button>
                 </div>
+
+                <button
+                  id="replayToggleInputBtn"
+                  class="ghost-btn active"
+                  type="button"
+                  aria-pressed="true"
+                  title="Tampilkan atau sembunyikan overlay input (.osr)"
+                >
+                  Input: On
+                </button>
 
                 <div id="replayKeyOverrideWrap" class="replay-key-override">
                   <span class="control-label">Keys</span>
@@ -943,10 +964,12 @@
     <footer class="footer">
       <p>
         <a href="https://fikrisalim-ra.github.io/PE-LAB/" target="_blank" rel="noopener noreferrer">PE-LAB</a> · Pengukuran | Inspired by
-        <a href="https://github.com/Ckrisirkc/osuStreamSpeed.js" target="_blank" rel="noopener noreferrer">
-          osuStreamSpeed.js
-        </a>
-        (original by arctic, rewritten by Ckris)
+        <a href="https://ckrisirkc.github.io/osuStreamSpeed.js/newindex.html" target="_blank" rel="noopener noreferrer">osuStreamSpeed.js</a>
+        (<a href="https://github.com/Ckrisirkc/osuStreamSpeed.js" target="_blank" rel="noopener noreferrer">GitHub</a>, original by arctic, rewritten by Ckris) &amp;
+        <a href="https://www.replayviewer.com/" target="_blank" rel="noopener noreferrer">ReplayViewer</a>
+      </p>
+      <p class="footer-disclaimer">
+        Proyek independen untuk komunitas rhythm game — tidak berafiliasi dengan osu!, ppy Pty Ltd, maupun peppy.
       </p>
     </footer>
   </div>
@@ -982,7 +1005,7 @@
         <div class="guide-section">
           <h3>Shortcut Keyboard</h3>
           <div class="shortcut-grid">
-            <div class="shortcut-item"><kbd>Esc</kbd> / <kbd>Tab</kbd><span>Reset / Retry cepat (Time, Clicks, LN)</span></div>
+            <div class="shortcut-item"><kbd>Esc</kbd> / <kbd>Tab</kbd> / <kbd>`</kbd><span>Reset / Retry cepat (Time, Clicks, LN)</span></div>
             <div class="shortcut-item"><kbd>Space</kbd><span>Play / Pause di Replay Viewer</span></div>
             <div class="shortcut-item"><kbd>←</kbd> / <kbd>→</kbd><span>Lompat mundur -5s / maju +5s di Replay</span></div>
             <div class="shortcut-item"><kbd>Klik Grafik</kbd><span>Langsung lompat ke detik tersebut di Replay</span></div>

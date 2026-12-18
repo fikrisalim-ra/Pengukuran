@@ -50,9 +50,9 @@
   --text-dim: #64748b;
   --accent: #38bdf8;
   --accent-bg: rgba(56, 189, 248, 0.14);
-  --btn-primary-bg: #eef2f7;
-  --btn-primary-text: #0b0d12;
-  --btn-primary-hover: #ffffff;
+  --btn-primary-bg: #0284c7;
+  --btn-primary-text: #f8fafc;
+  --btn-primary-hover: #0ea5e9;
   --shadow: 0 1px 2px rgba(0, 0, 0, 0.35), 0 8px 24px rgba(0, 0, 0, 0.22);
   --chart-grid: rgba(148, 163, 184, 0.12);
   --chart-tick: #94a3b8;
@@ -75,9 +75,9 @@
   --text-dim: #64748b;
   --accent: #0284c7;
   --accent-bg: rgba(2, 132, 199, 0.1);
-  --btn-primary-bg: #0f172a;
+  --btn-primary-bg: #0284c7;
   --btn-primary-text: #ffffff;
-  --btn-primary-hover: #1e293b;
+  --btn-primary-hover: #0369a1;
   --shadow: 0 1px 2px rgba(15, 23, 42, 0.05), 0 8px 24px rgba(15, 23, 42, 0.05);
   --chart-grid: rgba(15, 23, 42, 0.08);
   --chart-tick: #475569;
@@ -161,26 +161,15 @@ input {
 .brand {
   display: flex;
   align-items: center;
-  gap: 13px;
-}
-
-.app-logo-wrap {
-  width: 44px;
-  height: 44px;
-  border-radius: 11px;
-  padding: 2px;
-  background: linear-gradient(135deg, var(--left-color), var(--right-color));
-  box-shadow: 0 4px 16px var(--left-soft);
-  flex-shrink: 0;
+  gap: 12px;
 }
 
 .app-logo-img {
-  width: 100%;
-  height: 100%;
-  border-radius: 9px;
-  object-fit: cover;
+  width: 42px;
+  height: 42px;
+  object-fit: contain;
   display: block;
-  background: var(--surface);
+  flex-shrink: 0;
 }
 
 .brand-title-row {
@@ -580,8 +569,8 @@ input {
   font-weight: 600;
   padding: 1px 5px;
   border-radius: 4px;
-  background: rgba(128, 128, 128, 0.22);
-  opacity: 0.85;
+  background: rgba(255, 255, 255, 0.2);
+  color: #ffffff;
 }
 
 /* Live HUD */
@@ -691,13 +680,19 @@ input {
   gap: 8px;
 }
 
+.stage-resizable {
+  display: flex;
+  flex-direction: column;
+}
+
 .lane-canvas-box {
   position: relative;
   width: 100%;
   height: 180px;
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-md) var(--radius-md) 0 0;
   background: var(--stage-bg);
   border: 1px solid var(--border);
+  border-bottom: none;
   overflow: hidden;
 }
 
@@ -2331,12 +2326,27 @@ input {
 }
 
 /* Footer */
+#replayToggleInputBtn.active {
+  border-color: var(--left-border);
+  background: var(--left-soft);
+  color: var(--left-color);
+}
+
 .footer {
   margin-top: auto;
   padding-top: 8px;
   text-align: center;
   font-size: 0.78rem;
   color: var(--text-dim);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.footer-disclaimer {
+  font-size: 0.72rem;
+  color: var(--text-dim);
+  opacity: 0.82;
 }
 
 .footer p {
