@@ -1253,11 +1253,52 @@ input {
   cursor: pointer;
 }
 
-.od-slider-wrap strong {
+.od-num-box {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 7px;
+  border-radius: 6px;
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  transition: border-color 0.15s ease;
+}
+
+.od-num-box:focus-within {
+  border-color: var(--left-color);
+}
+
+.od-num-prefix {
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: var(--text-dim);
+  user-select: none;
+}
+
+.od-num-input {
+  width: 44px;
+  border: none;
+  outline: none;
+  background: transparent;
   font-size: 0.84rem;
-  min-width: 58px;
-  text-align: right;
+  font-weight: 700;
   color: var(--left-color);
+  text-align: right;
+}
+
+.od-num-input::-webkit-outer-spin-button,
+.od-num-input::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+.od-num-box.etterna-active .od-num-prefix {
+  color: var(--right-color);
+}
+
+.od-num-box.etterna-active .od-num-input {
+  width: 24px;
+  color: var(--right-color);
 }
 
 .od-presets .seg-btn {

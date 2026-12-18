@@ -822,25 +822,37 @@
                     Judgement / OD Simulator
                     <span class="info-tip" tabindex="0" data-tip="Menghitung ulang seluruh ketukan .osr terhadap note asli .osu dengan hit window OD atau Judge Etterna berbeda secara real-time.">ⓘ</span>
                   </h3>
-                  <p id="odSimWindowDesc" class="od-sim-sub mono">OD 8.0 · MAX ±16ms · 300 ±40ms · LN release 1.5x</p>
+                  <p id="odSimWindowDesc" class="od-sim-sub mono">OD 8.0 · MAX ±16.5ms · 300 ±40.5ms · LN ScoreV1 Combined</p>
                 </div>
                 <button id="odSimResetBtn" class="ghost-btn" type="button">Reset ke OD Map</button>
               </div>
 
               <div class="od-sim-controls">
-                <label class="od-slider-wrap" for="odSimSlider">
-                  <span class="control-label">Simulate OD</span>
+                <div class="od-slider-wrap">
+                  <label class="control-label" for="odSimSlider">Simulate OD</label>
                   <input
                     id="odSimSlider"
                     type="range"
                     min="0"
                     max="10"
-                    step="0.5"
-                    value="8"
-                    aria-label="Simulasi Overall Difficulty (0.0 sampai 10.0)"
+                    step="0.1"
+                    value="8.0"
+                    aria-label="Simulasi Overall Difficulty (0.0 sampai 10.0, kelipatan 0.1)"
                   />
-                  <strong id="odSimSliderVal" class="mono">OD 8.0</strong>
-                </label>
+                  <div class="od-num-box">
+                    <span id="odSimPrefix" class="od-num-prefix mono">OD</span>
+                    <input
+                      id="odSimNumberInput"
+                      type="number"
+                      min="0"
+                      max="10"
+                      step="0.1"
+                      value="8.0"
+                      class="od-num-input mono"
+                      aria-label="Input angka Simulate OD"
+                    />
+                  </div>
+                </div>
 
                 <div id="odSimPresetGroup" class="segmented od-presets" role="group" aria-label="Preset OD dan Etterna Judge">
                   <button type="button" class="seg-btn" data-preset="od7">OD 7</button>

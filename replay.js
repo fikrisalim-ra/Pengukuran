@@ -179,7 +179,8 @@
     odSimWindowDesc: document.getElementById('odSimWindowDesc'),
     odSimResetBtn: document.getElementById('odSimResetBtn'),
     odSimSlider: document.getElementById('odSimSlider'),
-    odSimSliderVal: document.getElementById('odSimSliderVal'),
+    odSimPrefix: document.getElementById('odSimPrefix'),
+    odSimNumberInput: document.getElementById('odSimNumberInput'),
     odSimPresetGroup: document.getElementById('odSimPresetGroup'),
     simGradeBadge: document.getElementById('simGradeBadge'),
     simAccuracyVal: document.getElementById('simAccuracyVal'),
@@ -2448,22 +2449,22 @@
     if (simMode !== 'od' && ETTERNA_JUDGES[simMode]) {
       return ETTERNA_JUDGES[simMode];
     }
-    const od = Math.max(0, Math.min(10, simOd));
+    const od = Math.max(0, Math.min(10, Math.round(simOd * 10) / 10));
+    // osu!mania ScoreV1 hit windows with osu!stable +0.5ms integer rounding tolerance
     return {
       label: `OD ${od.toFixed(1)}`,
-      max: 16,
-      j300: 64 - 3 * od,
-      j200: 97 - 3 * od,
-      j100: 127 - 3 * od,
-      j50: 151 - 3 * od,
+      max: 16.5,
+      j300: 64 - 3 * od + 0.5,
+      j200: 97 - 3 * od + 0.5,
+      j100: 127 - 3 * od + 0.5,
+      j50: 151 - 3 * od + 0.5,
     };
   }
 
   function resetOdSimulatorToMap(shouldRender = true) {
     const mapOd = parsedOsu && Number.isFinite(parsedOsu.od) ? parsedOsu.od : 8;
-    // Snap slider cleanly to nearest 0.5 within [0, 10]
     simMode = 'od';
-    simOd = Math.min(10, Math.max(0, Math.round(mapOd * 2) / 2));
+    simOd = Math.min(10, Math.max(0, Math.round(mapOd * 10) / 10));
     if (shouldRender) {
       renderOdSimulator();
     }
@@ -2484,22 +2485,44 @@
         continue;
       }
 
-      const absHead = Math.abs(note.hitError) / timeRate;
-      let effErr = absHead;
+      const h = Math.abs(note.hitError) / timeRate;
 
       if (note.isLn) {
-        const absTail =
-          note.releaseError !== null ? Math.abs(note.releaseError) / timeRate : windows.j50 * 2;
-        // osu!mania standard LN release window is ~1.5x hit window
-        effErr = Math.max(absHead, absTail / 1.5);
-      }
+        if (note.releaseError === null) {
+          nMiss += 1;
+          continue;
+        }
+        const signedTail = note.releaseError / timeRate;
+        const t = Math.abs(signedTail);
+        const total = h + t;
 
-      if (effErr <= windows.max) nMax += 1;
-      else if (effErr <= windows.j300) n300 += 1;
-      else if (effErr <= windows.j200) n200 += 1;
-      else if (effErr <= windows.j100) n100 += 1;
-      else if (effErr <= windows.j50) n50 += 1;
-      else nMiss += 1;
+        // Early LN drop penalty: releasing way before tail drops to Miss or capped at 50
+        if (signedTail < -windows.j50 * 1.5) {
+          nMiss += 1;
+          continue;
+        }
+        if (signedTail < -windows.j50) {
+          if (h <= windows.j50 && total <= windows.j50 * 2.0) n50 += 1;
+          else nMiss += 1;
+          continue;
+        }
+
+        // Official osu!mania ScoreV1 Combined Head + Tail evaluation
+        if (h <= windows.max * 1.2 && total <= windows.max * 2.4) nMax += 1;
+        else if (h <= windows.j300 * 1.1 && total <= windows.j300 * 2.2) n300 += 1;
+        else if (h <= windows.j200 && total <= windows.j200 * 2.0) n200 += 1;
+        else if (h <= windows.j100 && total <= windows.j100 * 2.0) n100 += 1;
+        else if (h <= windows.j50 && total <= windows.j50 * 2.0) n50 += 1;
+        else nMiss += 1;
+      } else {
+        // Tap Note (Rice) — pure |headErr| against hit windows
+        if (h <= windows.max) nMax += 1;
+        else if (h <= windows.j300) n300 += 1;
+        else if (h <= windows.j200) n200 += 1;
+        else if (h <= windows.j100) n100 += 1;
+        else if (h <= windows.j50) n50 += 1;
+        else nMiss += 1;
+      }
     }
 
     const total = nMax + n300 + n200 + n100 + n50 + nMiss;
@@ -2545,10 +2568,25 @@
     const orig = computeManiaScoreSummary(parsedOsr);
     const delta = sim.accuracy - orig.accuracy;
 
-    // Sync controls UI
-    el.odSimSlider.value = String(simOd);
-    el.odSimSliderVal.textContent = windows.label;
-    el.odSimWindowDesc.textContent = `${windows.label} · MAX ±${windows.max}ms · 300 ±${windows.j300.toFixed(1)}ms · 200 ±${windows.j200.toFixed(1)}ms · LN 1.5x`;
+    // Sync slider & numeric input bidirectionally without interrupting typing
+    el.odSimSlider.value = simOd.toFixed(1);
+    const numBox = el.odSimNumberInput.closest('.od-num-box');
+    if (simMode === 'od') {
+      el.odSimPrefix.textContent = 'OD';
+      if (numBox) numBox.classList.remove('etterna-active');
+      if (document.activeElement !== el.odSimNumberInput) {
+        el.odSimNumberInput.value = simOd.toFixed(1);
+      }
+    } else {
+      el.odSimPrefix.textContent = simMode.toUpperCase();
+      if (numBox) numBox.classList.add('etterna-active');
+      if (document.activeElement !== el.odSimNumberInput) {
+        el.odSimNumberInput.value = '';
+        el.odSimNumberInput.placeholder = '—';
+      }
+    }
+
+    el.odSimWindowDesc.textContent = `${windows.label} · MAX ±${windows.max}ms · 300 ±${windows.j300.toFixed(1)}ms · 200 ±${windows.j200.toFixed(1)}ms · LN ScoreV1 Combined`;
 
     el.odSimPresetGroup.querySelectorAll('.seg-btn').forEach((btn) => {
       const p = btn.dataset.preset;
@@ -3076,13 +3114,42 @@
     });
     el.colWidthSlider.addEventListener('change', () => el.colWidthSlider.blur());
 
-    // OD / Judgement Simulator Listeners
+    // OD / Judgement Simulator Listeners (0.1 precision slider <-> numeric input)
     el.odSimSlider.addEventListener('input', () => {
       simMode = 'od';
-      simOd = Number(el.odSimSlider.value);
+      simOd = Math.min(10, Math.max(0, Math.round(Number(el.odSimSlider.value) * 10) / 10));
       renderOdSimulator();
     });
     el.odSimSlider.addEventListener('change', () => el.odSimSlider.blur());
+
+    el.odSimNumberInput.addEventListener('input', () => {
+      const raw = el.odSimNumberInput.value.trim();
+      if (raw === '') return;
+      const num = parseFloat(raw);
+      if (!Number.isFinite(num)) return;
+      simMode = 'od';
+      simOd = Math.min(10, Math.max(0, Math.round(num * 10) / 10));
+      renderOdSimulator();
+    });
+
+    const finalizeOdNumberInput = () => {
+      const raw = el.odSimNumberInput.value.trim();
+      const num = parseFloat(raw);
+      if (Number.isFinite(num)) {
+        simMode = 'od';
+        simOd = Math.min(10, Math.max(0, Math.round(num * 10) / 10));
+      }
+      el.odSimNumberInput.value = simMode === 'od' ? simOd.toFixed(1) : '';
+      renderOdSimulator();
+    };
+
+    el.odSimNumberInput.addEventListener('blur', finalizeOdNumberInput);
+    el.odSimNumberInput.addEventListener('keydown', (e) => {
+      if (e.code === 'Enter' || e.code === 'Escape') {
+        e.preventDefault();
+        el.odSimNumberInput.blur();
+      }
+    });
 
     el.odSimResetBtn.addEventListener('click', () => {
       el.odSimResetBtn.blur();
