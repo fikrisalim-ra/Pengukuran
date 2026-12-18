@@ -561,6 +561,30 @@
                 <div id="replaySkinGroup" class="segmented" role="radiogroup" aria-label="Pilih skin note replay">
                   <button type="button" class="seg-btn active" data-skin="bar">Bar</button>
                   <button type="button" class="seg-btn" data-skin="circle">Circle</button>
+                  <button type="button" class="seg-btn" data-skin="custom">Custom (.osk)</button>
+                </div>
+
+                <input id="oskFileInput" type="file" accept=".osk,.zip" class="hidden" />
+                <button
+                  id="replayUploadOskBtn"
+                  class="ghost-btn"
+                  type="button"
+                  title="Upload custom skin osu!mania (.osk / .zip)"
+                >
+                  Upload .osk
+                </button>
+
+                <div id="replayOskBadgeWrap" class="osk-active-pill hidden">
+                  <span id="replayOskName" class="osk-name" title="Skin .osk aktif">Skin</span>
+                  <button
+                    id="replayClearOskBtn"
+                    class="osk-clear-btn"
+                    type="button"
+                    aria-label="Hapus custom skin dan kembali ke bawaan"
+                    title="Hapus custom skin (.osk)"
+                  >
+                    ×
+                  </button>
                 </div>
 
                 <button
@@ -614,14 +638,14 @@
                   <span id="replayHitPosVal" class="mono">14%</span>
                 </label>
 
-                <label class="trail-speed-control" for="replayColWidthSlider" title="Lebar tiap kolom lane (40px–100px)">
+                <label class="trail-speed-control" for="replayColWidthSlider" title="Lebar tiap kolom lane (35px–110px)">
                   <span>Col Width</span>
                   <input
                     id="replayColWidthSlider"
                     type="range"
-                    min="40"
-                    max="100"
-                    step="2"
+                    min="35"
+                    max="110"
+                    step="1"
                     value="68"
                     aria-label="Lebar tiap kolom lane"
                   />

@@ -2601,6 +2601,49 @@ input {
   color: var(--left-color);
 }
 
+.osk-active-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 6px 4px 10px;
+  border-radius: var(--radius-pill);
+  background: var(--right-soft);
+  border: 1px solid var(--right-border);
+  color: var(--text);
+  font-size: 0.75rem;
+  font-weight: 600;
+  max-width: 190px;
+}
+
+.osk-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.osk-clear-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: none;
+  background: rgba(148, 163, 184, 0.22);
+  color: var(--text);
+  font-size: 0.85rem;
+  line-height: 1;
+  cursor: pointer;
+  padding: 0;
+  flex-shrink: 0;
+  transition: background-color 0.14s ease, color 0.14s ease;
+}
+
+.osk-clear-btn:hover {
+  background: var(--danger-color);
+  color: #ffffff;
+}
+
 .footer {
   margin-top: auto;
   padding-top: 8px;

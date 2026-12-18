@@ -75,6 +75,12 @@
   let bgImage = null;
   let bgObjectUrl = null;
 
+  // Custom Skin (.osk) state
+  let oskContext = null; // { zip, fileName, skinName, author, maniaBlocks, fileIndex, baseIndex }
+  let activeOskSkin = null; // { keyCount, hasManiaBlock, lanes: [{ note, head, body, tail, key, keyD }] }
+  let oskObjectUrls = [];
+  let oskImageCache = new Map(); // zipEntryName -> HTMLImageElement | null
+
   // Playback state
   let isPlaying = false;
   let playbackTimeMs = 0;
@@ -122,6 +128,11 @@
 
     scrollDirGroup: document.getElementById('replayScrollDirGroup'),
     skinGroup: document.getElementById('replaySkinGroup'),
+    oskFileInput: document.getElementById('oskFileInput'),
+    uploadOskBtn: document.getElementById('replayUploadOskBtn'),
+    oskBadgeWrap: document.getElementById('replayOskBadgeWrap'),
+    oskName: document.getElementById('replayOskName'),
+    clearOskBtn: document.getElementById('replayClearOskBtn'),
     toggleInputBtn: document.getElementById('replayToggleInputBtn'),
     keyOverrideWrap: document.getElementById('replayKeyOverrideWrap'),
     keyOverrideGroup: document.getElementById('replayKeyOverrideGroup'),
@@ -271,7 +282,7 @@
         scrollDir: p.scrollDir === 'up' ? 'up' : 'down',
         scrollSpeed: clampNum(p.scrollSpeed, 250, 1100, fallback.scrollSpeed),
         hitPos: clampNum(p.hitPos, 5, 45, fallback.hitPos),
-        columnWidth: clampNum(p.columnWidth, 40, 100, fallback.columnWidth),
+        columnWidth: clampNum(p.columnWidth, 35, 110, fallback.columnWidth),
         skin: p.skin === 'circle' ? 'circle' : 'bar',
         showInputs: typeof p.showInputs === 'boolean' ? p.showInputs : fallback.showInputs,
         bgDim: clampNum(p.bgDim, 0, 100, fallback.bgDim),
@@ -872,6 +883,332 @@
     });
 
     return exact || baseMatch;
+  }
+
+  /* ========================================================================
+     Custom Skin (.osk) Extractor, skin.ini Parser & Asset Manager
+     ======================================================================== */
+  function revokeOskAssets() {
+    for (let i = 0; i < oskObjectUrls.length; i++) {
+      URL.revokeObjectURL(oskObjectUrls[i]);
+    }
+    oskObjectUrls = [];
+    oskImageCache.clear();
+    activeOskSkin = null;
+  }
+
+  function clearOskSkin(fallbackToBar = true) {
+    revokeOskAssets();
+    oskContext = null;
+    if (el.oskFileInput) el.oskFileInput.value = '';
+    if (fallbackToBar && prefs.skin === 'custom') {
+      prefs.skin = 'bar';
+      saveReplayPrefs();
+    }
+    syncOskUi();
+    drawReplayCanvas();
+  }
+
+  function parseSkinIni(text, fallbackName) {
+    const lines = text.split(/\r?\n/);
+    let section = '';
+    let skinName = fallbackName;
+    let author = '';
+    const maniaBlocks = new Map();
+    let currentMania = null;
+
+    for (let i = 0; i < lines.length; i++) {
+      // Strip inline // comments while preserving content before //
+      const rawLine = lines[i];
+      const commentIdx = rawLine.indexOf('//');
+      const line = (commentIdx !== -1 ? rawLine.slice(0, commentIdx) : rawLine).trim();
+      if (!line) continue;
+
+      if (line.startsWith('[') && line.endsWith(']')) {
+        section = line.slice(1, -1).trim().toLowerCase();
+        if (section === 'mania') {
+          currentMania = {
+            keys: null,
+            hitPosition: null,
+            columnWidth: null,
+            props: {},
+          };
+        } else {
+          currentMania = null;
+        }
+        continue;
+      }
+
+      const sep = line.indexOf(':');
+      if (sep === -1) continue;
+      const keyLower = line.slice(0, sep).trim().toLowerCase();
+      const val = line.slice(sep + 1).trim();
+
+      if (section === 'general') {
+        if (keyLower === 'name' && val) skinName = val;
+        else if (keyLower === 'author' && val) author = val;
+      } else if (section === 'mania' && currentMania) {
+        currentMania.props[keyLower] = val;
+
+        if (keyLower === 'keys') {
+          const k = parseInt(val, 10);
+          if (Number.isFinite(k) && k >= 1 && k <= 18) {
+            currentMania.keys = k;
+            maniaBlocks.set(k, currentMania);
+          }
+        } else if (keyLower === 'hitposition') {
+          const hp = parseFloat(val);
+          if (Number.isFinite(hp)) currentMania.hitPosition = hp;
+        } else if (keyLower === 'columnwidth') {
+          const nums = val
+            .split(',')
+            .map((s) => parseFloat(s.trim()))
+            .filter((n) => Number.isFinite(n) && n > 0);
+          if (nums.length > 0) {
+            const avg = nums.reduce((a, b) => a + b, 0) / nums.length;
+            currentMania.columnWidth = avg;
+          }
+        }
+      }
+    }
+
+    return { skinName, author, maniaBlocks };
+  }
+
+  function buildZipIndices(zip) {
+    const fileIndex = new Map();
+    const baseIndex = new Map();
+    zip.forEach((relPath, entry) => {
+      if (entry.dir) return;
+      const norm = relPath.replace(/\\/g, '/').replace(/^\/+/, '').toLowerCase();
+      fileIndex.set(norm, entry);
+      const base = norm.split('/').pop();
+      if (base && !baseIndex.has(base)) {
+        baseIndex.set(base, entry);
+      }
+    });
+    return { fileIndex, baseIndex };
+  }
+
+  function resolveSkinImageEntry(ctx, rawName) {
+    if (!ctx || !rawName) return null;
+    const norm = rawName
+      .trim()
+      .replace(/\\/g, '/')
+      .replace(/^\.?\//, '')
+      .toLowerCase();
+    if (!norm) return null;
+
+    const stem = norm.replace(/\.(png|jpe?g|webp)$/i, '');
+    const candidates = [
+      `${stem}@2x.png`,
+      `${stem}.png`,
+      `${stem}-0@2x.png`,
+      `${stem}-0.png`,
+      `${stem}@2x.jpg`,
+      `${stem}.jpg`,
+      `${stem}.jpeg`,
+      `${stem}.webp`,
+      norm,
+    ];
+
+    for (let i = 0; i < candidates.length; i++) {
+      const hit = ctx.fileIndex.get(candidates[i]);
+      if (hit) return hit;
+    }
+
+    // Fallback: match by basename if .osk archive wraps files inside a root folder
+    for (let i = 0; i < candidates.length; i++) {
+      const base = candidates[i].split('/').pop();
+      const hit = ctx.baseIndex.get(base);
+      if (hit) return hit;
+    }
+
+    return null;
+  }
+
+  function getDefaultManiaAssetName(laneIdx, keyCount, kind) {
+    // Standard osu!mania fallback asset naming when skin.ini omits explicit entries
+    const isOdd = keyCount % 2 === 1;
+    const mid = Math.floor(keyCount / 2);
+    let slot = '1';
+    if (isOdd && laneIdx === mid) {
+      slot = 'S';
+    } else {
+      const distFromEdge = laneIdx < keyCount / 2 ? laneIdx : keyCount - 1 - laneIdx;
+      slot = distFromEdge % 2 === 0 ? '1' : '2';
+    }
+
+    if (kind === 'note') return `mania-note${slot}`;
+    if (kind === 'head') return `mania-note${slot}H`;
+    if (kind === 'body') return `mania-note${slot}L`;
+    if (kind === 'tail') return `mania-note${slot}T`;
+    if (kind === 'key') return `mania-key${slot}`;
+    if (kind === 'keyD') return `mania-key${slot}D`;
+    return '';
+  }
+
+  async function loadZipImageCached(entry) {
+    if (!entry) return null;
+    if (oskImageCache.has(entry.name)) {
+      return oskImageCache.get(entry.name);
+    }
+
+    try {
+      const blob = await entry.async('blob');
+      const url = URL.createObjectURL(blob);
+      oskObjectUrls.push(url);
+      const img = await new Promise((resolve) => {
+        const image = new Image();
+        image.onload = () => resolve(image);
+        image.onerror = () => resolve(null);
+        image.src = url;
+      });
+      oskImageCache.set(entry.name, img);
+      return img;
+    } catch {
+      oskImageCache.set(entry.name, null);
+      return null;
+    }
+  }
+
+  async function parseOskArchive(file) {
+    if (typeof window.JSZip !== 'function') {
+      throw new Error(
+        'Library JSZip belum termuat (cek koneksi internet CDN jsDelivr atau refresh halaman).'
+      );
+    }
+
+    const zip = await window.JSZip.loadAsync(file);
+    const { fileIndex, baseIndex } = buildZipIndices(zip);
+    const fallbackName = file.name.replace(/\.(osk|zip)$/i, '');
+
+    const skinIniEntry = fileIndex.get('skin.ini') || baseIndex.get('skin.ini') || null;
+    let parsedIni = { skinName: fallbackName, author: '', maniaBlocks: new Map() };
+
+    if (skinIniEntry) {
+      try {
+        const iniText = await skinIniEntry.async('string');
+        parsedIni = parseSkinIni(iniText, fallbackName);
+      } catch {
+        // Fallback safely if skin.ini cannot be decoded
+      }
+    }
+
+    return {
+      zip,
+      fileName: file.name,
+      skinName: parsedIni.skinName || fallbackName,
+      author: parsedIni.author,
+      maniaBlocks: parsedIni.maniaBlocks,
+      fileIndex,
+      baseIndex,
+    };
+  }
+
+  async function prepareOskSkinForKeyCount(keyCount, applyIniLayout = false) {
+    if (!oskContext) {
+      activeOskSkin = null;
+      return;
+    }
+
+    const block = oskContext.maniaBlocks.get(keyCount) || null;
+    const props = block ? block.props : {};
+
+    // Apply HitPosition & ColumnWidth from skin.ini when skin is loaded
+    if (applyIniLayout && block) {
+      if (block.hitPosition !== null) {
+        const convertedPct = clampNum(((480 - block.hitPosition) / 480) * 100, 5, 45, prefs.hitPos);
+        prefs.hitPos = convertedPct;
+        el.hitPosSlider.value = String(convertedPct);
+        el.hitPosVal.textContent = `${convertedPct}%`;
+      }
+      if (block.columnWidth !== null) {
+        const clampedCol = clampNum(block.columnWidth, 35, 110, prefs.columnWidth);
+        prefs.columnWidth = clampedCol;
+        el.colWidthSlider.value = String(clampedCol);
+        el.colWidthVal.textContent = `${clampedCol}px`;
+      }
+      saveReplayPrefs();
+    }
+
+    const lanes = [];
+    for (let i = 0; i < keyCount; i++) {
+      const noteName = props[`noteimage${i}`] || getDefaultManiaAssetName(i, keyCount, 'note');
+      const headName = props[`noteimage${i}h`] || getDefaultManiaAssetName(i, keyCount, 'head');
+      const bodyName = props[`noteimage${i}l`] || getDefaultManiaAssetName(i, keyCount, 'body');
+      const tailName = props[`noteimage${i}t`] || getDefaultManiaAssetName(i, keyCount, 'tail');
+      const keyName = props[`keyimage${i}`] || getDefaultManiaAssetName(i, keyCount, 'key');
+      const keyDName = props[`keyimage${i}d`] || getDefaultManiaAssetName(i, keyCount, 'keyD');
+
+      const [noteImg, headImgRaw, bodyImg, tailImgRaw, keyImg, keyDImgRaw] = await Promise.all([
+        loadZipImageCached(resolveSkinImageEntry(oskContext, noteName)),
+        loadZipImageCached(resolveSkinImageEntry(oskContext, headName)),
+        loadZipImageCached(resolveSkinImageEntry(oskContext, bodyName)),
+        loadZipImageCached(resolveSkinImageEntry(oskContext, tailName)),
+        loadZipImageCached(resolveSkinImageEntry(oskContext, keyName)),
+        loadZipImageCached(resolveSkinImageEntry(oskContext, keyDName)),
+      ]);
+
+      const headImg = headImgRaw || noteImg;
+      const tailImg = tailImgRaw || headImg || noteImg;
+      const keyDImg = keyDImgRaw || keyImg;
+
+      lanes.push({
+        note: noteImg,
+        head: headImg,
+        body: bodyImg,
+        tail: tailImg,
+        key: keyImg,
+        keyD: keyDImg,
+      });
+    }
+
+    activeOskSkin = {
+      keyCount,
+      hasManiaBlock: Boolean(block),
+      lanes,
+    };
+
+    syncOskUi();
+    drawReplayCanvas();
+  }
+
+  function syncOskUi() {
+    el.skinGroup.querySelectorAll('.seg-btn').forEach((b) => {
+      b.classList.toggle('active', b.dataset.skin === prefs.skin);
+    });
+
+    if (oskContext) {
+      el.oskBadgeWrap.classList.remove('hidden');
+      el.oskName.textContent = oskContext.skinName;
+      el.oskName.title = oskContext.author
+        ? `${oskContext.skinName} by ${oskContext.author}`
+        : oskContext.skinName;
+    } else {
+      el.oskBadgeWrap.classList.add('hidden');
+    }
+  }
+
+  async function handleOskSelected(file) {
+    if (!file) return;
+    clearError();
+    const prevLabel = el.uploadOskBtn.textContent;
+    el.uploadOskBtn.textContent = 'Loading...';
+
+    try {
+      const parsed = await parseOskArchive(file);
+      revokeOskAssets();
+      oskContext = parsed;
+      prefs.skin = 'custom';
+      saveReplayPrefs();
+      await prepareOskSkinForKeyCount(activeKeyCount, true);
+    } catch (err) {
+      showError(err.message || 'Gagal membaca file skin .osk.');
+    } finally {
+      el.uploadOskBtn.textContent = prevLabel;
+      if (el.oskFileInput) el.oskFileInput.value = '';
+    }
   }
 
   function revokeMediaAssets() {
@@ -1578,6 +1915,9 @@
     const keyCount = analysis.keyCount;
     const isDown = prefs.scrollDir === 'down';
     const isCircle = prefs.skin === 'circle';
+    const isCustom = Boolean(
+      prefs.skin === 'custom' && activeOskSkin && activeOskSkin.keyCount === keyCount
+    );
     const scrollPx = prefs.scrollSpeed;
 
     // Centered playfield columns driven by Column Width preference (40px–100px)
@@ -1657,8 +1997,36 @@
       const hand = getHandForLane(lane, keyCount);
       const colColor = getHandColor(hand, colors, true);
       const active = currentlyPressed[lane] === 1;
+      const laneSkin = isCustom ? activeOskSkin.lanes[lane] : null;
+      const recImg = laneSkin ? (active ? laneSkin.keyD || laneSkin.key : laneSkin.key) : null;
 
-      if (isCircle) {
+      if (isCustom && recImg && recImg.complete && recImg.naturalWidth > 0) {
+        const aspect = recImg.naturalHeight / recImg.naturalWidth;
+        const drawW = laneW;
+        const drawH = Math.min(height * 0.48, Math.max(12, drawW * aspect));
+
+        ctx.save();
+        if (aspect > 1.35) {
+          // Tall classic osu!mania key panel anchored at judgment line
+          if (isDown) {
+            ctx.drawImage(recImg, lx, judgmentY - 4, drawW, drawH);
+          } else {
+            ctx.translate(cx, judgmentY + 4);
+            ctx.scale(1, -1);
+            ctx.drawImage(recImg, -drawW / 2, 0, drawW, drawH);
+          }
+        } else {
+          // Compact pad / ring / bar receptor centered on judgment line
+          ctx.drawImage(recImg, cx - drawW / 2, judgmentY - drawH / 2, drawW, drawH);
+        }
+        ctx.restore();
+
+        // Subtle highlight if key is pressed and skin has no distinct KeyImageD
+        if (active && laneSkin.keyD === laneSkin.key) {
+          ctx.fillStyle = hexToRgba(colColor, 0.28);
+          ctx.fillRect(lx, judgmentY - 7, laneW, 14);
+        }
+      } else if (isCircle) {
         ctx.beginPath();
         ctx.arc(cx, judgmentY, circleRadius, 0, Math.PI * 2);
         ctx.fillStyle = active ? hexToRgba(colColor, 0.28) : 'rgba(148, 163, 184, 0.07)';
@@ -1689,12 +2057,49 @@
     }
 
     // 3. Layer 1: Original Beatmap Target Notes & LNs (.osu)
-    //    Opaque solid styling matching classic clean osu!mania Circle/Bar skins
+    //    Supports Custom (.osk) sprites (with safe Bar fallback), Circle, and Bar skins
     if (analysis.notes && analysis.notes.length > 0) {
       const headFill = darkPlayfield ? '#f8fafc' : '#ffffff';
       const headStroke = darkPlayfield ? '#52525b' : '#475569';
       const bodyFill = darkPlayfield ? '#74747c' : '#94a3b8';
       const bodyEdge = darkPlayfield ? '#dcdce2' : '#475569';
+
+      const drawFallbackBarNote = (cx, yHead, isLn, endTime) => {
+        const nw = laneW * 0.85;
+        const nx = cx - nw / 2;
+        if (isLn) {
+          const rawTailY = timeToY(endTime);
+          const yTail = isDown
+            ? Math.min(rawTailY, yHead - MIN_LN_VISUAL_PX)
+            : Math.max(rawTailY, yHead + MIN_LN_VISUAL_PX);
+          const bodyW = nw * 0.92;
+          const bodyX = cx - bodyW / 2;
+          const topY = Math.min(yHead, yTail);
+          const botY = Math.max(yHead, yTail);
+
+          ctx.fillStyle = bodyFill;
+          ctx.fillRect(bodyX, topY, bodyW, Math.max(2, botY - topY));
+
+          ctx.strokeStyle = bodyEdge;
+          ctx.lineWidth = 2.4;
+          ctx.beginPath();
+          ctx.moveTo(bodyX + 1, yHead);
+          ctx.lineTo(bodyX + 1, yTail);
+          ctx.lineTo(bodyX + bodyW - 1, yTail);
+          ctx.lineTo(bodyX + bodyW - 1, yHead);
+          ctx.stroke();
+
+          drawRoundedRect(ctx, bodyX, yTail - 3, bodyW, 6, 2.5);
+          ctx.fillStyle = bodyEdge;
+          ctx.fill();
+        }
+        drawRoundedRect(ctx, nx, yHead - 5.5, nw, 11, 3);
+        ctx.fillStyle = headFill;
+        ctx.fill();
+        ctx.strokeStyle = headStroke;
+        ctx.lineWidth = 1.8;
+        ctx.stroke();
+      };
 
       const startIdx = Math.max(0, findFirstIndex(analysis.notes, 'time', windowMinMs - 8000));
       for (let i = startIdx; i < analysis.notes.length; i++) {
@@ -1706,19 +2111,92 @@
         const cx = lx + laneW / 2;
         const yHead = timeToY(n.time);
 
-        if (isCircle) {
+        if (isCustom) {
+          const laneSkin = activeOskSkin.lanes[n.lane];
+          const drawW = laneW * 0.96;
+
+          if (n.isLn) {
+            const rawTailY = timeToY(n.endTime);
+            const yTail = isDown
+              ? Math.min(rawTailY, yHead - MIN_LN_VISUAL_PX)
+              : Math.max(rawTailY, yHead + MIN_LN_VISUAL_PX);
+            const topY = Math.min(yHead, yTail);
+            const botY = Math.max(yHead, yTail);
+
+            const bodyImg = laneSkin && laneSkin.body;
+            const tailImg = laneSkin && laneSkin.tail;
+            const headImg = laneSkin && laneSkin.head;
+
+            // Body
+            if (bodyImg && bodyImg.complete && bodyImg.naturalWidth > 0) {
+              ctx.drawImage(bodyImg, cx - drawW / 2, topY, drawW, Math.max(3, botY - topY));
+            } else {
+              const fbW = laneW * 0.85 * 0.92;
+              ctx.fillStyle = bodyFill;
+              ctx.fillRect(cx - fbW / 2, topY, fbW, Math.max(3, botY - topY));
+            }
+
+            // Tail
+            if (tailImg && tailImg.complete && tailImg.naturalWidth > 0) {
+              const tailH = Math.min(
+                laneW * 1.5,
+                Math.max(6, drawW * (tailImg.naturalHeight / tailImg.naturalWidth))
+              );
+              ctx.save();
+              if (!isDown) {
+                ctx.translate(cx, yTail);
+                ctx.scale(1, -1);
+                ctx.drawImage(tailImg, -drawW / 2, -tailH / 2, drawW, tailH);
+              } else {
+                ctx.drawImage(tailImg, cx - drawW / 2, yTail - tailH / 2, drawW, tailH);
+              }
+              ctx.restore();
+            } else {
+              const fbW = laneW * 0.85 * 0.92;
+              drawRoundedRect(ctx, cx - fbW / 2, yTail - 3, fbW, 6, 2.5);
+              ctx.fillStyle = bodyEdge;
+              ctx.fill();
+            }
+
+            // Head
+            if (headImg && headImg.complete && headImg.naturalWidth > 0) {
+              const headH = Math.min(
+                laneW * 1.5,
+                Math.max(8, drawW * (headImg.naturalHeight / headImg.naturalWidth))
+              );
+              ctx.drawImage(headImg, cx - drawW / 2, yHead - headH / 2, drawW, headH);
+            } else {
+              const nw = laneW * 0.85;
+              drawRoundedRect(ctx, cx - nw / 2, yHead - 5.5, nw, 11, 3);
+              ctx.fillStyle = headFill;
+              ctx.fill();
+              ctx.strokeStyle = headStroke;
+              ctx.lineWidth = 1.8;
+              ctx.stroke();
+            }
+          } else {
+            const noteImg = laneSkin && laneSkin.note;
+            if (noteImg && noteImg.complete && noteImg.naturalWidth > 0) {
+              const noteH = Math.min(
+                laneW * 1.5,
+                Math.max(8, drawW * (noteImg.naturalHeight / noteImg.naturalWidth))
+              );
+              ctx.drawImage(noteImg, cx - drawW / 2, yHead - noteH / 2, drawW, noteH);
+            } else {
+              drawFallbackBarNote(cx, yHead, false, n.endTime);
+            }
+          }
+        } else if (isCircle) {
           if (n.isLn) {
             const rawTailY = timeToY(n.endTime);
             const yTail = isDown
               ? Math.min(rawTailY, yHead - MIN_LN_VISUAL_PX)
               : Math.max(rawTailY, yHead + MIN_LN_VISUAL_PX);
 
-            // Body width nearly matches head diameter (radius * 1.78 vs 2 * radius)
             const bodyW = circleRadius * 1.78;
             const bodyHalf = bodyW / 2;
             const bx = cx - bodyHalf;
 
-            // 1) Opaque LN Body + Rounded Half-Circle Tail Cap as one seamless shape
             ctx.beginPath();
             if (isDown) {
               ctx.arc(cx, yTail, bodyHalf, Math.PI, 0, false);
@@ -1733,7 +2211,6 @@
             ctx.fillStyle = bodyFill;
             ctx.fill();
 
-            // Thick bright outer border along left rail, rounded tail arc, and right rail
             ctx.beginPath();
             if (isDown) {
               ctx.moveTo(bx, yHead);
@@ -1751,7 +2228,6 @@
             ctx.lineJoin = 'round';
             ctx.stroke();
 
-            // 2) Clean Solid White LN Head Circle on top layer
             ctx.beginPath();
             ctx.arc(cx, yHead, circleRadius, 0, Math.PI * 2);
             ctx.fillStyle = headFill;
@@ -1760,7 +2236,6 @@
             ctx.lineWidth = 2;
             ctx.stroke();
           } else {
-            // Normal Tap Circle — Solid white disc with clean dark gray outline
             ctx.beginPath();
             ctx.arc(cx, yHead, circleRadius, 0, Math.PI * 2);
             ctx.fillStyle = headFill;
@@ -1770,56 +2245,7 @@
             ctx.stroke();
           }
         } else {
-          // BAR SKIN — Solid opaque LN body nearly as wide as head bar
-          const nw = laneW * 0.85;
-          const nx = cx - nw / 2;
-
-          if (n.isLn) {
-            const rawTailY = timeToY(n.endTime);
-            const yTail = isDown
-              ? Math.min(rawTailY, yHead - MIN_LN_VISUAL_PX)
-              : Math.max(rawTailY, yHead + MIN_LN_VISUAL_PX);
-
-            const bodyW = nw * 0.92;
-            const bodyX = cx - bodyW / 2;
-            const topY = Math.min(yHead, yTail);
-            const botY = Math.max(yHead, yTail);
-
-            // Opaque solid LN Body
-            ctx.fillStyle = bodyFill;
-            ctx.fillRect(bodyX, topY, bodyW, Math.max(2, botY - topY));
-
-            // Bright crisp vertical rails & tail edge
-            ctx.strokeStyle = bodyEdge;
-            ctx.lineWidth = 2.4;
-            ctx.beginPath();
-            ctx.moveTo(bodyX + 1, yHead);
-            ctx.lineTo(bodyX + 1, yTail);
-            ctx.lineTo(bodyX + bodyW - 1, yTail);
-            ctx.lineTo(bodyX + bodyW - 1, yHead);
-            ctx.stroke();
-
-            // Solid Tail Cap
-            drawRoundedRect(ctx, bodyX, yTail - 3, bodyW, 6, 2.5);
-            ctx.fillStyle = bodyEdge;
-            ctx.fill();
-
-            // Solid Clean LN Head Bar (85% width)
-            drawRoundedRect(ctx, nx, yHead - 5.5, nw, 11, 3);
-            ctx.fillStyle = headFill;
-            ctx.fill();
-            ctx.strokeStyle = headStroke;
-            ctx.lineWidth = 1.8;
-            ctx.stroke();
-          } else {
-            // Solid Tap Note Bar
-            drawRoundedRect(ctx, nx, yHead - 5.5, nw, 11, 3);
-            ctx.fillStyle = headFill;
-            ctx.fill();
-            ctx.strokeStyle = headStroke;
-            ctx.lineWidth = 1.8;
-            ctx.stroke();
-          }
+          drawFallbackBarNote(cx, yHead, n.isLn, n.endTime);
         }
       }
     }
@@ -2232,10 +2658,13 @@
     el.scrollDirGroup.querySelectorAll('.seg-btn').forEach((b) => {
       b.classList.toggle('active', b.dataset.dir === prefs.scrollDir);
     });
-    el.skinGroup.querySelectorAll('.seg-btn').forEach((b) => {
-      b.classList.toggle('active', b.dataset.skin === prefs.skin);
-    });
+    syncOskUi();
     syncInputToggleUi();
+
+    // If a custom .osk is loaded and keyCount changed (e.g. 4K -> 7K diff), re-map its [Mania] block
+    if (oskContext && (!activeOskSkin || activeOskSkin.keyCount !== analysis.keyCount)) {
+      prepareOskSkinForKeyCount(analysis.keyCount, false);
+    }
     el.scrollSpeedSlider.value = String(prefs.scrollSpeed);
     el.scrollSpeedVal.textContent = `${prefs.scrollSpeed}`;
     el.hitPosSlider.value = String(prefs.hitPos);
@@ -3066,12 +3495,35 @@
       const btn = e.target.closest('.seg-btn');
       if (!btn) return;
       btn.blur();
-      prefs.skin = btn.dataset.skin === 'circle' ? 'circle' : 'bar';
+      const targetSkin = btn.dataset.skin;
+      if (targetSkin === 'custom') {
+        if (!oskContext) {
+          el.oskFileInput.click();
+          return;
+        }
+        prefs.skin = 'custom';
+      } else {
+        prefs.skin = targetSkin === 'circle' ? 'circle' : 'bar';
+      }
       saveReplayPrefs();
-      el.skinGroup.querySelectorAll('.seg-btn').forEach((b) => {
-        b.classList.toggle('active', b.dataset.skin === prefs.skin);
-      });
+      syncOskUi();
       drawReplayCanvas();
+    });
+
+    el.uploadOskBtn.addEventListener('click', () => {
+      el.uploadOskBtn.blur();
+      el.oskFileInput.click();
+    });
+
+    el.oskFileInput.addEventListener('change', () => {
+      if (el.oskFileInput.files && el.oskFileInput.files[0]) {
+        handleOskSelected(el.oskFileInput.files[0]);
+      }
+    });
+
+    el.clearOskBtn.addEventListener('click', () => {
+      el.clearOskBtn.blur();
+      clearOskSkin(true);
     });
 
     el.toggleInputBtn.addEventListener('click', () => {
@@ -3107,7 +3559,7 @@
     el.hitPosSlider.addEventListener('change', () => el.hitPosSlider.blur());
 
     el.colWidthSlider.addEventListener('input', () => {
-      prefs.columnWidth = clampNum(el.colWidthSlider.value, 40, 100, 68);
+      prefs.columnWidth = clampNum(el.colWidthSlider.value, 35, 110, 68);
       el.colWidthVal.textContent = `${prefs.columnWidth}px`;
       saveReplayPrefs();
       drawReplayCanvas();
