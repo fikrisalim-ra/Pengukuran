@@ -534,6 +534,22 @@
               <select id="replayDiffSelect" class="replay-diff-select" aria-label="Pilih difficulty beatmap dari file .osz"></select>
             </div>
 
+            <!-- Beatmap Info Bar (Parsed from .osu) -->
+            <div id="replayBeatmapCard" class="beatmap-info-bar hidden" aria-label="Informasi beatmap">
+              <div class="beatmap-info-main">
+                <span class="beatmap-info-title" id="bmInfoTitle">Artist - Title</span>
+                <span class="beatmap-info-diff" id="bmInfoDiff">[Difficulty]</span>
+              </div>
+              <div class="beatmap-chips mono">
+                <span class="bm-chip bm-chip-keys" id="bmInfoKeys">4K</span>
+                <span class="bm-chip" id="bmInfoOd">OD 8</span>
+                <span class="bm-chip" id="bmInfoHp">HP 8</span>
+                <span class="bm-chip bm-chip-bpm" id="bmInfoBpm">180 BPM</span>
+                <span class="bm-chip bm-chip-ln" id="bmInfoLn">0% LN</span>
+                <span class="bm-chip" id="bmInfoDuration">0:00</span>
+              </div>
+            </div>
+
             <!-- Viewer Controls Toolbar -->
             <div class="replay-viewer-toolbar">
               <div class="replay-tool-left">
@@ -582,6 +598,34 @@
                     aria-label="Kecepatan scroll replay viewer"
                   />
                   <span id="replayScrollSpeedVal" class="mono">560</span>
+                </label>
+
+                <label class="trail-speed-control" for="replayHitPosSlider" title="Posisi vertikal garis judgment (5%–45%)">
+                  <span>Hit Pos</span>
+                  <input
+                    id="replayHitPosSlider"
+                    type="range"
+                    min="5"
+                    max="45"
+                    step="1"
+                    value="14"
+                    aria-label="Posisi vertikal garis judgment"
+                  />
+                  <span id="replayHitPosVal" class="mono">14%</span>
+                </label>
+
+                <label class="trail-speed-control" for="replayColWidthSlider" title="Lebar tiap kolom lane (40px–100px)">
+                  <span>Col Width</span>
+                  <input
+                    id="replayColWidthSlider"
+                    type="range"
+                    min="40"
+                    max="100"
+                    step="2"
+                    value="68"
+                    aria-label="Lebar tiap kolom lane"
+                  />
+                  <span id="replayColWidthVal" class="mono">68px</span>
                 </label>
 
                 <label id="replayBgDimWrap" class="trail-speed-control hidden" for="replayBgDimSlider">
@@ -768,6 +812,101 @@
               <div id="repBar100" class="jbar-seg jbar-100" style="width: 0%"></div>
               <div id="repBar50" class="jbar-seg jbar-50" style="width: 0%"></div>
               <div id="repBarMiss" class="jbar-seg jbar-miss" style="width: 0%"></div>
+            </div>
+
+            <!-- Judgement / OD Simulator (Re-Judge ala Interlude / Etterna — Active when .osu & .osr loaded) -->
+            <div id="odSimulatorPanel" class="od-sim-panel hidden" aria-label="Judgement dan OD Simulator">
+              <div class="od-sim-head">
+                <div>
+                  <h3 class="od-sim-title">
+                    Judgement / OD Simulator
+                    <span class="info-tip" tabindex="0" data-tip="Menghitung ulang seluruh ketukan .osr terhadap note asli .osu dengan hit window OD atau Judge Etterna berbeda secara real-time.">ⓘ</span>
+                  </h3>
+                  <p id="odSimWindowDesc" class="od-sim-sub mono">OD 8.0 · MAX ±16ms · 300 ±40ms · LN release 1.5x</p>
+                </div>
+                <button id="odSimResetBtn" class="ghost-btn" type="button">Reset ke OD Map</button>
+              </div>
+
+              <div class="od-sim-controls">
+                <label class="od-slider-wrap" for="odSimSlider">
+                  <span class="control-label">Simulate OD</span>
+                  <input
+                    id="odSimSlider"
+                    type="range"
+                    min="0"
+                    max="10"
+                    step="0.5"
+                    value="8"
+                    aria-label="Simulasi Overall Difficulty (0.0 sampai 10.0)"
+                  />
+                  <strong id="odSimSliderVal" class="mono">OD 8.0</strong>
+                </label>
+
+                <div id="odSimPresetGroup" class="segmented od-presets" role="group" aria-label="Preset OD dan Etterna Judge">
+                  <button type="button" class="seg-btn" data-preset="od7">OD 7</button>
+                  <button type="button" class="seg-btn" data-preset="od8">OD 8</button>
+                  <button type="button" class="seg-btn" data-preset="od9">OD 9</button>
+                  <button type="button" class="seg-btn" data-preset="j4">J4</button>
+                  <button type="button" class="seg-btn" data-preset="j5">J5</button>
+                  <button type="button" class="seg-btn" data-preset="j6">J6</button>
+                </div>
+              </div>
+
+              <div class="od-sim-results">
+                <div class="od-sim-summary">
+                  <div id="simGradeBadge" class="grade-badge grade-badge-sm mono" data-grade="S">S</div>
+                  <div class="od-sim-metric">
+                    <span class="hud-label">Sim. Accuracy</span>
+                    <div class="od-acc-row">
+                      <strong id="simAccuracyVal" class="mono">0.00%</strong>
+                      <span id="simAccDelta" class="sim-delta mono" data-dir="flat">0.00%</span>
+                    </div>
+                  </div>
+                  <div class="od-sim-metric">
+                    <span class="hud-label">
+                      MA Ratio
+                      <span class="info-tip" tabindex="0" data-tip="Perbandingan jumlah MAX (Marvelous) berbanding 300 (Perfect). Makin tinggi makin presisi.">ⓘ</span>
+                    </span>
+                    <strong id="simMaRatio" class="mono">—</strong>
+                  </div>
+                </div>
+
+                <div class="judgment-grid judgment-grid-sm">
+                  <div class="judge-item judge-max">
+                    <span class="judge-name">MAX</span>
+                    <strong id="simJudgeMax" class="mono">0</strong>
+                  </div>
+                  <div class="judge-item judge-300">
+                    <span class="judge-name">300</span>
+                    <strong id="simJudge300" class="mono">0</strong>
+                  </div>
+                  <div class="judge-item judge-200">
+                    <span class="judge-name">200</span>
+                    <strong id="simJudge200" class="mono">0</strong>
+                  </div>
+                  <div class="judge-item judge-100">
+                    <span class="judge-name">100</span>
+                    <strong id="simJudge100" class="mono">0</strong>
+                  </div>
+                  <div class="judge-item judge-50">
+                    <span class="judge-name">50</span>
+                    <strong id="simJudge50" class="mono">0</strong>
+                  </div>
+                  <div class="judge-item judge-miss">
+                    <span class="judge-name">Miss</span>
+                    <strong id="simJudgeMiss" class="mono">0</strong>
+                  </div>
+                </div>
+
+                <div class="judge-stacked-bar" role="img" aria-label="Proporsi judgment hasil simulasi OD">
+                  <div id="simBarMax" class="jbar-seg jbar-max" style="width: 0%"></div>
+                  <div id="simBar300" class="jbar-seg jbar-300" style="width: 0%"></div>
+                  <div id="simBar200" class="jbar-seg jbar-200" style="width: 0%"></div>
+                  <div id="simBar100" class="jbar-seg jbar-100" style="width: 0%"></div>
+                  <div id="simBar50" class="jbar-seg jbar-50" style="width: 0%"></div>
+                  <div id="simBarMiss" class="jbar-seg jbar-miss" style="width: 0%"></div>
+                </div>
+              </div>
             </div>
           </section>
 

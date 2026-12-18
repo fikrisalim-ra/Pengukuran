@@ -261,7 +261,7 @@
     }
 
     if (audioCtx && audioCtx.state === 'suspended') {
-      audioCtx.resume().catch(() => {});
+      audioCtx.resume().catch(() => { });
     }
 
     if (!sfxLoadStarted) {
@@ -349,7 +349,7 @@
       audio.currentTime = 0;
       audio.volume = volume;
       audio.playbackRate = rate;
-      audio.play().catch(() => {});
+      audio.play().catch(() => { });
     } catch {
       // Ignore autoplay errors
     }

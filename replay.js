@@ -5,11 +5,17 @@
      Constants
      ======================================================================== */
   const REPLAY_STORAGE_KEY = 'pelab_pengukuran_replay_prefs_v2';
-  const HIT_MATCH_WINDOW_MS = 180;
+  const HIT_MATCH_WINDOW_MS = 185;
   const LN_DROPPED_THRESHOLD_MS = -100;
   const MIN_LN_VISUAL_PX = 20;
   const MIN_CANVAS_HEIGHT = 260;
   const MAX_CANVAS_HEIGHT = 750;
+
+  const ETTERNA_JUDGES = {
+    j4: { label: 'Etterna J4', max: 22.5, j300: 45, j200: 90, j100: 135, j50: 180 },
+    j5: { label: 'Etterna J5', max: 18.9, j300: 37.8, j200: 75.6, j100: 113.4, j50: 151.2 },
+    j6: { label: 'Etterna J6', max: 14.85, j300: 29.7, j200: 59.4, j100: 89.1, j50: 118.8 },
+  };
 
   const MOD_FLAGS = [
     [1, 'NF'],
@@ -59,6 +65,10 @@
   let manualKeyOverride = null;
   let analysis = null;
 
+  // Judgement / OD Simulator state
+  let simMode = 'od'; // 'od' | 'j4' | 'j5' | 'j6'
+  let simOd = 8.0;
+
   // Audio & Background assets extracted from .osz
   let replayAudio = null;
   let audioObjectUrl = null;
@@ -100,6 +110,16 @@
     diffMatchBadge: document.getElementById('replayDiffMatchBadge'),
     diffSelect: document.getElementById('replayDiffSelect'),
 
+    beatmapCard: document.getElementById('replayBeatmapCard'),
+    bmInfoTitle: document.getElementById('bmInfoTitle'),
+    bmInfoDiff: document.getElementById('bmInfoDiff'),
+    bmInfoKeys: document.getElementById('bmInfoKeys'),
+    bmInfoOd: document.getElementById('bmInfoOd'),
+    bmInfoHp: document.getElementById('bmInfoHp'),
+    bmInfoBpm: document.getElementById('bmInfoBpm'),
+    bmInfoLn: document.getElementById('bmInfoLn'),
+    bmInfoDuration: document.getElementById('bmInfoDuration'),
+
     scrollDirGroup: document.getElementById('replayScrollDirGroup'),
     skinGroup: document.getElementById('replaySkinGroup'),
     toggleInputBtn: document.getElementById('replayToggleInputBtn'),
@@ -107,6 +127,10 @@
     keyOverrideGroup: document.getElementById('replayKeyOverrideGroup'),
     scrollSpeedSlider: document.getElementById('replayScrollSpeedSlider'),
     scrollSpeedVal: document.getElementById('replayScrollSpeedVal'),
+    hitPosSlider: document.getElementById('replayHitPosSlider'),
+    hitPosVal: document.getElementById('replayHitPosVal'),
+    colWidthSlider: document.getElementById('replayColWidthSlider'),
+    colWidthVal: document.getElementById('replayColWidthVal'),
     bgDimWrap: document.getElementById('replayBgDimWrap'),
     bgDimSlider: document.getElementById('replayBgDimSlider'),
     bgDimVal: document.getElementById('replayBgDimVal'),
@@ -150,6 +174,29 @@
     bar100: document.getElementById('repBar100'),
     bar50: document.getElementById('repBar50'),
     barMiss: document.getElementById('repBarMiss'),
+
+    odSimPanel: document.getElementById('odSimulatorPanel'),
+    odSimWindowDesc: document.getElementById('odSimWindowDesc'),
+    odSimResetBtn: document.getElementById('odSimResetBtn'),
+    odSimSlider: document.getElementById('odSimSlider'),
+    odSimSliderVal: document.getElementById('odSimSliderVal'),
+    odSimPresetGroup: document.getElementById('odSimPresetGroup'),
+    simGradeBadge: document.getElementById('simGradeBadge'),
+    simAccuracyVal: document.getElementById('simAccuracyVal'),
+    simAccDelta: document.getElementById('simAccDelta'),
+    simMaRatio: document.getElementById('simMaRatio'),
+    simJudgeMax: document.getElementById('simJudgeMax'),
+    simJudge300: document.getElementById('simJudge300'),
+    simJudge200: document.getElementById('simJudge200'),
+    simJudge100: document.getElementById('simJudge100'),
+    simJudge50: document.getElementById('simJudge50'),
+    simJudgeMiss: document.getElementById('simJudgeMiss'),
+    simBarMax: document.getElementById('simBarMax'),
+    simBar300: document.getElementById('simBar300'),
+    simBar200: document.getElementById('simBar200'),
+    simBar100: document.getElementById('simBar100'),
+    simBar50: document.getElementById('simBar50'),
+    simBarMiss: document.getElementById('simBarMiss'),
 
     peakJumpBadge: document.getElementById('replayPeakJumpBadge'),
     statOverallKps: document.getElementById('repStatOverallKps'),
@@ -204,6 +251,8 @@
     const fallback = {
       scrollDir: 'down',
       scrollSpeed: 560,
+      hitPos: 14, // 5% - 45%
+      columnWidth: 68, // 40px - 100px
       skin: 'bar', // 'bar' | 'circle'
       showInputs: true,
       bgDim: 80,
@@ -220,6 +269,8 @@
       return {
         scrollDir: p.scrollDir === 'up' ? 'up' : 'down',
         scrollSpeed: clampNum(p.scrollSpeed, 250, 1100, fallback.scrollSpeed),
+        hitPos: clampNum(p.hitPos, 5, 45, fallback.hitPos),
+        columnWidth: clampNum(p.columnWidth, 40, 100, fallback.columnWidth),
         skin: p.skin === 'circle' ? 'circle' : 'bar',
         showInputs: typeof p.showInputs === 'boolean' ? p.showInputs : fallback.showInputs,
         bgDim: clampNum(p.bgDim, 0, 100, fallback.bgDim),
@@ -588,6 +639,8 @@
     let bgFilename = '';
     let circleSize = 4;
     let od = 8;
+    let hp = 8;
+    const redTimingPoints = [];
     const rawHitObjects = [];
 
     for (let i = 0; i < lines.length; i++) {
@@ -621,11 +674,29 @@
         const v = parseFloat(line.slice(sep + 1).trim());
         if (k === 'CircleSize' && Number.isFinite(v)) circleSize = Math.round(v);
         else if (k === 'OverallDifficulty' && Number.isFinite(v)) od = v;
+        else if (k === 'HPDrainRate' && Number.isFinite(v)) hp = v;
       } else if (section === 'Events') {
         if (!bgFilename) {
           const match = line.match(/^0\s*,\s*0\s*,\s*"?([^",\r\n]+)"?/);
           if (match && /\.(jpe?g|png|webp|bmp)$/i.test(match[1].trim())) {
             bgFilename = match[1].trim();
+          }
+        }
+      } else if (section === 'TimingPoints') {
+        const parts = line.split(',');
+        if (parts.length < 2) continue;
+        const time = parseFloat(parts[0]);
+        const beatLength = parseFloat(parts[1]);
+        const uninherited = parts.length >= 7 ? parseInt(parts[6], 10) : 1;
+        if (
+          uninherited === 1 &&
+          Number.isFinite(time) &&
+          Number.isFinite(beatLength) &&
+          beatLength > 0
+        ) {
+          const bpm = 60000 / beatLength;
+          if (bpm >= 10 && bpm <= 2000) {
+            redTimingPoints.push({ time, bpm });
           }
         }
       } else if (section === 'HitObjects') {
@@ -653,6 +724,19 @@
       throw new Error(`Tidak ditemukan [HitObjects] valid pada file ${fileName}.`);
     }
 
+    let firstObjTime = Infinity;
+    let lastObjEndTime = 0;
+    let lnCount = 0;
+    for (let i = 0; i < rawHitObjects.length; i++) {
+      const o = rawHitObjects[i];
+      if (o.time < firstObjTime) firstObjTime = o.time;
+      if (o.endTime > lastObjEndTime) lastObjEndTime = o.endTime;
+      if (o.isLn) lnCount += 1;
+    }
+    const mapDurationMs = Math.max(0, lastObjEndTime - (Number.isFinite(firstObjTime) ? firstObjTime : 0));
+    const lnRatioPct = (lnCount / rawHitObjects.length) * 100;
+    const bpmStats = computeBpmStats(redTimingPoints, firstObjTime, lastObjEndTime);
+
     const keyCount = Math.min(8, Math.max(4, circleSize));
     return {
       fileName,
@@ -664,7 +748,50 @@
       bgFilename,
       keyCount,
       od,
+      hp,
+      bpmStats,
+      lnCount,
+      lnRatioPct,
+      mapDurationMs,
       rawHitObjects,
+    };
+  }
+
+  function computeBpmStats(redPoints, startMs, endMs) {
+    if (!redPoints || redPoints.length === 0) {
+      return { mainBpm: null, minBpm: null, maxBpm: null };
+    }
+    const sorted = [...redPoints].sort((a, b) => a.time - b.time);
+    let minBpm = Infinity;
+    let maxBpm = 0;
+    const durByRoundedBpm = new Map();
+
+    for (let i = 0; i < sorted.length; i++) {
+      const cur = sorted[i];
+      const nextTime = i + 1 < sorted.length ? sorted[i + 1].time : endMs;
+      const segStart = Math.max(cur.time, Number.isFinite(startMs) ? startMs : cur.time);
+      const segDur = Math.max(1, nextTime - segStart);
+
+      if (cur.bpm < minBpm) minBpm = cur.bpm;
+      if (cur.bpm > maxBpm) maxBpm = cur.bpm;
+
+      const rounded = Math.round(cur.bpm);
+      durByRoundedBpm.set(rounded, (durByRoundedBpm.get(rounded) || 0) + segDur);
+    }
+
+    let mainBpm = Math.round(sorted[0].bpm);
+    let bestDur = -1;
+    for (const [bpmKey, dur] of durByRoundedBpm.entries()) {
+      if (dur > bestDur) {
+        bestDur = dur;
+        mainBpm = bpmKey;
+      }
+    }
+
+    return {
+      mainBpm,
+      minBpm: Math.round(minBpm),
+      maxBpm: Math.round(maxBpm),
     };
   }
 
@@ -1452,17 +1579,20 @@
     const isCircle = prefs.skin === 'circle';
     const scrollPx = prefs.scrollSpeed;
 
-    // Centered playfield columns
-    const maxLaneW = 82;
+    // Centered playfield columns driven by Column Width preference (40px–100px)
     const laneGap = 6;
-    const laneW = Math.min(maxLaneW, Math.floor((width - 44 - laneGap * (keyCount - 1)) / keyCount));
+    const maxFitLaneW = Math.floor((width - 28 - laneGap * (keyCount - 1)) / keyCount);
+    const laneW = Math.max(24, Math.min(prefs.columnWidth, maxFitLaneW));
     const totalW = laneW * keyCount + laneGap * (keyCount - 1);
     const startX = Math.floor((width - totalW) / 2);
-    // Perfect 1:1 circle radius capped cleanly
-    const circleRadius = Math.min(laneW * 0.36, 26);
+    // Perfect 1:1 circle radius scaled proportionally to Column Width
+    const circleRadius = Math.max(8, Math.min(laneW * 0.42, laneW / 2 - 2));
 
-    const judgmentOffset = isCircle ? Math.max(48, Math.ceil(circleRadius) + 26) : 42;
-    const judgmentY = isDown ? height - judgmentOffset : judgmentOffset;
+    // Vertical Judgment Line driven by Hit Position preference (5%–45%, auto-adapts to Upscroll)
+    const hitPosRatio = Math.max(0.05, Math.min(0.45, prefs.hitPos / 100));
+    const judgmentY = isDown
+      ? Math.round(height * (1 - hitPosRatio))
+      : Math.round(height * hitPosRatio);
     const timeToY = (targetMs) => {
       const dtSec = (targetMs - playbackTimeMs) / 1000;
       return isDown ? judgmentY - dtSec * scrollPx : judgmentY + dtSec * scrollPx;
@@ -2089,6 +2219,7 @@
     }
 
     renderDifficultySelector();
+    renderBeatmapInfoCard();
 
     el.modsBadge.textContent = parsedOsr.modList.join('');
     el.keysBadge.textContent = `${analysis.keyCount}K`;
@@ -2106,12 +2237,18 @@
     syncInputToggleUi();
     el.scrollSpeedSlider.value = String(prefs.scrollSpeed);
     el.scrollSpeedVal.textContent = `${prefs.scrollSpeed}`;
+    el.hitPosSlider.value = String(prefs.hitPos);
+    el.hitPosVal.textContent = `${prefs.hitPos}%`;
+    el.colWidthSlider.value = String(prefs.columnWidth);
+    el.colWidthVal.textContent = `${prefs.columnWidth}px`;
     el.bgDimSlider.value = String(prefs.bgDim);
     el.bgDimVal.textContent = `${prefs.bgDim}%`;
     syncAudioControlsUi();
 
-    // Render Score & Judgment Summary Card (Accuracy ScoreV1 + Automatic Grade)
+    // Render Score & Judgment Summary Card + OD Simulator
     renderScoreSummaryCard();
+    resetOdSimulatorToMap(false);
+    renderOdSimulator();
 
     // Overall Replay Stats
     el.statOverallKps.textContent = analysis.overallKps.toFixed(2);
@@ -2248,6 +2385,211 @@
     setBar(el.bar100, '100', s.n100);
     setBar(el.bar50, '50', s.n50);
     setBar(el.barMiss, 'Miss', s.nMiss);
+  }
+
+  /* ========================================================================
+     Beatmap Info Card & OD / Judgement Simulator (Re-Judge Engine)
+     ======================================================================== */
+  function formatOdHp(val) {
+    if (!Number.isFinite(val)) return '—';
+    return Number.isInteger(val) ? String(val) : val.toFixed(1);
+  }
+
+  function renderBeatmapInfoCard() {
+    if (!parsedOsu) {
+      el.beatmapCard.classList.add('hidden');
+      return;
+    }
+
+    el.beatmapCard.classList.remove('hidden');
+    const titleStr = parsedOsu.artist
+      ? `${parsedOsu.artist} - ${parsedOsu.title}`
+      : parsedOsu.title;
+    el.bmInfoTitle.textContent = titleStr;
+    el.bmInfoDiff.textContent = parsedOsu.version ? `[${parsedOsu.version}]` : '';
+
+    el.bmInfoKeys.textContent = `${parsedOsu.keyCount}K`;
+    el.bmInfoOd.textContent = `OD ${formatOdHp(parsedOsu.od)}`;
+    el.bmInfoHp.textContent = `HP ${formatOdHp(parsedOsu.hp)}`;
+
+    // BPM chip (with Min-Max range if BPM changes, plus DT/HT rate scaling)
+    const rate = parsedOsr && parsedOsr.isDt ? 1.5 : parsedOsr && parsedOsr.isHt ? 0.75 : 1.0;
+    const b = parsedOsu.bpmStats;
+    if (b && b.mainBpm !== null) {
+      const mainScaled = Math.round(b.mainBpm * rate);
+      const minScaled = Math.round(b.minBpm * rate);
+      const maxScaled = Math.round(b.maxBpm * rate);
+      const rateTag = rate === 1.5 ? ' (DT)' : rate === 0.75 ? ' (HT)' : '';
+      el.bmInfoBpm.textContent =
+        minScaled === maxScaled
+          ? `${mainScaled} BPM${rateTag}`
+          : `${mainScaled} BPM (${minScaled}–${maxScaled})${rateTag}`;
+    } else {
+      el.bmInfoBpm.textContent = '— BPM';
+    }
+
+    // LN Ratio chip
+    const lnPct = parsedOsu.lnRatioPct || 0;
+    const lnRounded = Math.round(lnPct);
+    if (lnPct < 15) {
+      el.bmInfoLn.textContent = `Rice (${lnRounded}% LN)`;
+    } else if (lnPct >= 65) {
+      el.bmInfoLn.textContent = `${lnRounded}% LN`;
+    } else {
+      el.bmInfoLn.textContent = `Hybrid (${lnRounded}% LN)`;
+    }
+
+    // Map duration scaled by DT/HT
+    const durScaled = (parsedOsu.mapDurationMs || 0) / rate;
+    el.bmInfoDuration.textContent = formatClock(durScaled, false);
+  }
+
+  function getActiveSimWindows() {
+    if (simMode !== 'od' && ETTERNA_JUDGES[simMode]) {
+      return ETTERNA_JUDGES[simMode];
+    }
+    const od = Math.max(0, Math.min(10, simOd));
+    return {
+      label: `OD ${od.toFixed(1)}`,
+      max: 16,
+      j300: 64 - 3 * od,
+      j200: 97 - 3 * od,
+      j100: 127 - 3 * od,
+      j50: 151 - 3 * od,
+    };
+  }
+
+  function resetOdSimulatorToMap(shouldRender = true) {
+    const mapOd = parsedOsu && Number.isFinite(parsedOsu.od) ? parsedOsu.od : 8;
+    // Snap slider cleanly to nearest 0.5 within [0, 10]
+    simMode = 'od';
+    simOd = Math.min(10, Math.max(0, Math.round(mapOd * 2) / 2));
+    if (shouldRender) {
+      renderOdSimulator();
+    }
+  }
+
+  function computeReJudgeSimulation(notes, windows, timeRate) {
+    let nMax = 0;
+    let n300 = 0;
+    let n200 = 0;
+    let n100 = 0;
+    let n50 = 0;
+    let nMiss = 0;
+
+    for (let i = 0; i < notes.length; i++) {
+      const note = notes[i];
+      if (!note.matched || note.hitError === null) {
+        nMiss += 1;
+        continue;
+      }
+
+      const absHead = Math.abs(note.hitError) / timeRate;
+      let effErr = absHead;
+
+      if (note.isLn) {
+        const absTail =
+          note.releaseError !== null ? Math.abs(note.releaseError) / timeRate : windows.j50 * 2;
+        // osu!mania standard LN release window is ~1.5x hit window
+        effErr = Math.max(absHead, absTail / 1.5);
+      }
+
+      if (effErr <= windows.max) nMax += 1;
+      else if (effErr <= windows.j300) n300 += 1;
+      else if (effErr <= windows.j200) n200 += 1;
+      else if (effErr <= windows.j100) n100 += 1;
+      else if (effErr <= windows.j50) n50 += 1;
+      else nMiss += 1;
+    }
+
+    const total = nMax + n300 + n200 + n100 + n50 + nMiss;
+    const accuracy =
+      total > 0
+        ? ((300 * (nMax + n300) + 200 * n200 + 100 * n100 + 50 * n50) / (300 * total)) * 100
+        : 0;
+
+    let grade = 'D';
+    if (total > 0 && n200 === 0 && n100 === 0 && n50 === 0 && nMiss === 0) {
+      grade = 'SS';
+    } else if (accuracy >= 95) {
+      grade = 'S';
+    } else if (accuracy >= 90) {
+      grade = 'A';
+    } else if (accuracy >= 80) {
+      grade = 'B';
+    } else if (accuracy >= 70) {
+      grade = 'C';
+    }
+
+    let maRatioStr = '—';
+    if (n300 === 0 && nMax > 0) {
+      maRatioStr = '∞ : 1';
+    } else if (n300 > 0) {
+      maRatioStr = `${(nMax / n300).toFixed(2)} : 1`;
+    }
+
+    return { nMax, n300, n200, n100, n50, nMiss, total, accuracy, grade, maRatioStr };
+  }
+
+  function renderOdSimulator() {
+    if (!analysis || !analysis.hasOsu || !analysis.notes || !parsedOsr) {
+      el.odSimPanel.classList.add('hidden');
+      return;
+    }
+
+    el.odSimPanel.classList.remove('hidden');
+
+    const windows = getActiveSimWindows();
+    const timeRate = parsedOsr.isDt ? 1.5 : parsedOsr.isHt ? 0.75 : 1.0;
+    const sim = computeReJudgeSimulation(analysis.notes, windows, timeRate);
+    const orig = computeManiaScoreSummary(parsedOsr);
+    const delta = sim.accuracy - orig.accuracy;
+
+    // Sync controls UI
+    el.odSimSlider.value = String(simOd);
+    el.odSimSliderVal.textContent = windows.label;
+    el.odSimWindowDesc.textContent = `${windows.label} · MAX ±${windows.max}ms · 300 ±${windows.j300.toFixed(1)}ms · 200 ±${windows.j200.toFixed(1)}ms · LN 1.5x`;
+
+    el.odSimPresetGroup.querySelectorAll('.seg-btn').forEach((btn) => {
+      const p = btn.dataset.preset;
+      const active =
+        (simMode === 'od' && p === `od${simOd}` && Number.isInteger(simOd)) ||
+        (simMode !== 'od' && p === simMode);
+      btn.classList.toggle('active', active);
+    });
+
+    // Grade, Accuracy, Delta & MA Ratio
+    el.simGradeBadge.textContent = sim.grade;
+    el.simGradeBadge.dataset.grade = sim.grade;
+    el.simAccuracyVal.textContent = `${sim.accuracy.toFixed(2)}%`;
+
+    const deltaSign = delta > 0.005 ? '+' : '';
+    el.simAccDelta.textContent = `${deltaSign}${delta.toFixed(2)}%`;
+    el.simAccDelta.dataset.dir = delta > 0.005 ? 'up' : delta < -0.005 ? 'down' : 'flat';
+
+    el.simMaRatio.textContent = sim.maRatioStr;
+
+    // Judgement breakdown
+    el.simJudgeMax.textContent = sim.nMax.toLocaleString();
+    el.simJudge300.textContent = sim.n300.toLocaleString();
+    el.simJudge200.textContent = sim.n200.toLocaleString();
+    el.simJudge100.textContent = sim.n100.toLocaleString();
+    el.simJudge50.textContent = sim.n50.toLocaleString();
+    el.simJudgeMiss.textContent = sim.nMiss.toLocaleString();
+
+    const pct = (v) => (sim.total > 0 ? (v / sim.total) * 100 : 0);
+    const setBar = (node, label, count) => {
+      const p = pct(count);
+      node.style.width = `${p.toFixed(2)}%`;
+      node.title = `${label}: ${count.toLocaleString()} (${p.toFixed(1)}%)`;
+    };
+
+    setBar(el.simBarMax, 'MAX', sim.nMax);
+    setBar(el.simBar300, '300', sim.n300);
+    setBar(el.simBar200, '200', sim.n200);
+    setBar(el.simBar100, '100', sim.n100);
+    setBar(el.simBar50, '50', sim.n50);
+    setBar(el.simBarMiss, 'Miss', sim.nMiss);
   }
 
   function renderReplayPerKey() {
@@ -2530,6 +2872,8 @@
     el.osuFileStatus.textContent =
       'Upload .osu atau .osz (otomatis ekstrak diff, lagu audio & background)';
     el.diffRow.classList.add('hidden');
+    el.beatmapCard.classList.add('hidden');
+    el.odSimPanel.classList.add('hidden');
     clearError();
     el.workspace.classList.add('hidden');
     el.clearBtn.classList.add('hidden');
@@ -2715,6 +3059,55 @@
       drawReplayCanvas();
     });
     el.scrollSpeedSlider.addEventListener('change', () => el.scrollSpeedSlider.blur());
+
+    el.hitPosSlider.addEventListener('input', () => {
+      prefs.hitPos = clampNum(el.hitPosSlider.value, 5, 45, 14);
+      el.hitPosVal.textContent = `${prefs.hitPos}%`;
+      saveReplayPrefs();
+      drawReplayCanvas();
+    });
+    el.hitPosSlider.addEventListener('change', () => el.hitPosSlider.blur());
+
+    el.colWidthSlider.addEventListener('input', () => {
+      prefs.columnWidth = clampNum(el.colWidthSlider.value, 40, 100, 68);
+      el.colWidthVal.textContent = `${prefs.columnWidth}px`;
+      saveReplayPrefs();
+      drawReplayCanvas();
+    });
+    el.colWidthSlider.addEventListener('change', () => el.colWidthSlider.blur());
+
+    // OD / Judgement Simulator Listeners
+    el.odSimSlider.addEventListener('input', () => {
+      simMode = 'od';
+      simOd = Number(el.odSimSlider.value);
+      renderOdSimulator();
+    });
+    el.odSimSlider.addEventListener('change', () => el.odSimSlider.blur());
+
+    el.odSimResetBtn.addEventListener('click', () => {
+      el.odSimResetBtn.blur();
+      resetOdSimulatorToMap(true);
+    });
+
+    el.odSimPresetGroup.addEventListener('click', (e) => {
+      const btn = e.target.closest('.seg-btn');
+      if (!btn) return;
+      btn.blur();
+      const preset = btn.dataset.preset;
+      if (preset === 'od7') {
+        simMode = 'od';
+        simOd = 7;
+      } else if (preset === 'od8') {
+        simMode = 'od';
+        simOd = 8;
+      } else if (preset === 'od9') {
+        simMode = 'od';
+        simOd = 9;
+      } else if (ETTERNA_JUDGES[preset]) {
+        simMode = preset;
+      }
+      renderOdSimulator();
+    });
 
     el.bgDimSlider.addEventListener('input', () => {
       prefs.bgDim = clampNum(el.bgDimSlider.value, 0, 100, 80);

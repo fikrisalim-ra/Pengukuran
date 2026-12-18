@@ -1196,6 +1196,144 @@ input {
 .jbar-50 { background: #f97316; }
 .jbar-miss { background: #ef4444; }
 
+/* Judgement / OD Simulator Panel */
+.od-sim-panel {
+  margin-top: 4px;
+  padding-top: 15px;
+  border-top: 1px dashed var(--border-strong);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.od-sim-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px 12px;
+}
+
+.od-sim-title {
+  margin: 0;
+  font-size: 0.9rem;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.od-sim-sub {
+  margin: 2px 0 0;
+  font-size: 0.74rem;
+  color: var(--text-dim);
+}
+
+.od-sim-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 14px;
+}
+
+.od-slider-wrap {
+  flex: 1;
+  min-width: 220px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 11px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-muted);
+  border: 1px solid var(--border);
+}
+
+.od-slider-wrap input[type="range"] {
+  flex: 1;
+  accent-color: var(--left-color);
+  cursor: pointer;
+}
+
+.od-slider-wrap strong {
+  font-size: 0.84rem;
+  min-width: 58px;
+  text-align: right;
+  color: var(--left-color);
+}
+
+.od-presets .seg-btn {
+  padding: 5px 9px;
+  font-size: 0.76rem;
+}
+
+.od-sim-results {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: var(--radius-md);
+  background: var(--surface-muted);
+  border: 1px solid var(--border);
+}
+
+.od-sim-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px 22px;
+}
+
+.grade-badge-sm {
+  width: 44px;
+  height: 44px;
+  border-radius: 11px;
+  font-size: 1.32rem;
+}
+
+.od-sim-metric {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.od-sim-metric strong {
+  font-size: 1.18rem;
+  font-weight: 700;
+}
+
+.od-acc-row {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.sim-delta {
+  font-size: 0.78rem;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-elev);
+  color: var(--text-muted);
+}
+
+.sim-delta[data-dir="up"] {
+  color: var(--ok-color);
+  background: var(--ok-soft);
+}
+
+.sim-delta[data-dir="down"] {
+  color: var(--danger-color);
+  background: rgba(239, 68, 68, 0.14);
+}
+
+.judgment-grid-sm .judge-item {
+  background: var(--surface);
+  padding: 6px 8px;
+}
+
+.judgment-grid-sm .judge-item strong {
+  font-size: 0.92rem;
+}
+
 /* Guide & Glossary Modal */
 .modal-backdrop {
   position: fixed;
@@ -1506,7 +1644,78 @@ input {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 12px 16px;
+  gap: 10px 14px;
+}
+
+.replay-sliders-right .trail-speed-control input[type="range"] {
+  width: 84px;
+}
+
+/* Beatmap Info Strip (Parsed from .osu) */
+.beatmap-info-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 14px;
+  padding: 10px 13px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-muted);
+  border: 1px solid var(--border);
+}
+
+.beatmap-info-main {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+}
+
+.beatmap-info-title {
+  font-size: 0.86rem;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.beatmap-info-diff {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--left-color);
+}
+
+.beatmap-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.bm-chip {
+  font-size: 0.71rem;
+  font-weight: 600;
+  padding: 3px 8px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-elev);
+  border: 1px solid var(--border);
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.bm-chip-keys {
+  color: var(--left-color);
+  border-color: var(--left-border);
+  background: var(--left-soft);
+}
+
+.bm-chip-bpm {
+  color: var(--text);
+}
+
+.bm-chip-ln {
+  color: var(--right-color);
+  border-color: var(--right-border);
+  background: var(--right-soft);
 }
 
 .replay-key-override {
