@@ -111,8 +111,11 @@
     themeToggle: document.getElementById('themeToggle'),
     themeLabel: document.getElementById('themeLabel'),
 
+    keyModeControlGroup: document.getElementById('keyModeControlGroup'),
     keyModeGroup: document.getElementById('keyModeGroup'),
     testTypeGroup: document.getElementById('testTypeGroup'),
+    liveBenchmarkContainer: document.getElementById('liveBenchmarkContainer'),
+    replayModeContainer: document.getElementById('replayModeContainer'),
     standardTargetGroup: document.getElementById('standardTargetGroup'),
     targetLabel: document.getElementById('targetLabel'),
     presetGroup: document.getElementById('presetGroup'),
@@ -398,7 +401,9 @@
         theme: parsed.theme === 'light' || parsed.theme === 'dark' ? parsed.theme : fallback.theme,
         soundEnabled: typeof parsed.soundEnabled === 'boolean' ? parsed.soundEnabled : fallback.soundEnabled,
         keyMode: [4, 5, 6, 7, 8].includes(parsed.keyMode) ? parsed.keyMode : fallback.keyMode,
-        testType: ['time', 'clicks', 'ln'].includes(parsed.testType) ? parsed.testType : fallback.testType,
+        testType: ['time', 'clicks', 'ln', 'replay'].includes(parsed.testType)
+          ? parsed.testType
+          : fallback.testType,
         targetTime: clampNumber(parsed.targetTime, 1, 300, fallback.targetTime),
         targetClicks: clampNumber(parsed.targetClicks, 1, 10000, fallback.targetClicks),
         trailSpeed: clampNumber(parsed.trailSpeed, 180, 700, fallback.trailSpeed),
@@ -546,6 +551,9 @@
     if (lastResult) {
       renderResultChart(lastResult);
     }
+    if (window.PengukuranReplay) {
+      window.PengukuranReplay.onThemeChanged();
+    }
   }
 
   function applySoundSetting(enabled) {
@@ -567,7 +575,24 @@
       btn.classList.toggle('active', btn.dataset.type === config.testType);
     });
 
+    const isReplay = config.testType === 'replay';
     const isLn = config.testType === 'ln';
+
+    el.liveBenchmarkContainer.classList.toggle('hidden', isReplay);
+    el.replayModeContainer.classList.toggle('hidden', !isReplay);
+    el.keyModeControlGroup.classList.toggle('hidden', isReplay);
+
+    if (window.PengukuranReplay) {
+      window.PengukuranReplay.setActive(isReplay);
+    }
+
+    if (isReplay) {
+      el.standardTargetGroup.classList.add('hidden');
+      el.lnSettingsRow.classList.add('hidden');
+      el.centerKeyRow.classList.add('hidden');
+      return;
+    }
+
     el.standardTargetGroup.classList.toggle('hidden', isLn);
     el.lnSettingsRow.classList.toggle('hidden', !isLn);
     el.liveChartWrap.classList.toggle('hidden', isLn);
@@ -2786,6 +2811,7 @@
   }
 
   function handleKeyDown(e) {
+    if (config.testType === 'replay') return;
     const now = performance.now();
 
     if (isTypingInInput(e.target)) {
@@ -2895,6 +2921,7 @@
   }
 
   function handleKeyUp(e) {
+    if (config.testType === 'replay') return;
     const now = performance.now();
     const binds = getActiveKeybinds();
     const laneIdx = binds.indexOf(e.code);
@@ -3123,6 +3150,9 @@
       saveConfig();
       renderControls();
       resetTest(false, false);
+      if (window.PengukuranReplay) {
+        window.PengukuranReplay.onCenterAssignChanged();
+      }
     });
 
     el.setKeybindBtn.addEventListener('click', () => {
@@ -3155,6 +3185,11 @@
      Init
      ======================================================================== */
   function init() {
+    if (window.PengukuranReplay) {
+      window.PengukuranReplay.init({
+        getCenterAssign: () => config.centerAssign,
+      });
+    }
     applyTheme(config.theme);
     applySoundSetting(config.soundEnabled);
     renderControls();

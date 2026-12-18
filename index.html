@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Pengukuran · PE-LAB — Rhythm Game Hand Benchmark</title>
-  <meta name="description" content="Alat benchmark kecepatan (KPS), konsistensi (UR), Key Overlay Trail, dan simulasi Long Note (LN Release) tangan kiri vs kanan untuk pemain rhythm game 4K hingga 8K." />
+  <meta name="description" content="Alat benchmark kecepatan (KPS), konsistensi (UR), Key Overlay Trail, simulasi Long Note (LN Release), dan osu!mania Replay (.osr) Analyzer 100% client-side." />
   <link rel="icon" type="image/png" href="./Pengukuran.png" />
   <link rel="apple-touch-icon" href="./Pengukuran.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -12,6 +12,8 @@
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="./style.css" />
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js" defer></script>
+  <script src="https://cdn.jsdelivr.net/npm/lzma@2.3.2/src/lzma-d-min.js" defer></script>
+  <script src="./replay.js" defer></script>
   <script src="./app.js" defer></script>
 </head>
 <body>
@@ -32,7 +34,7 @@
         </a>
         <div class="brand-text">
           <h1>Pengukuran</h1>
-          <p class="brand-sub">Benchmark KPS, Konsistensi &amp; LN Release Tangan Kiri vs Kanan</p>
+          <p class="brand-sub">Benchmark KPS, Konsistensi, LN Release &amp; Replay (.osr) Analyzer</p>
         </div>
       </div>
 
@@ -76,7 +78,7 @@
       <section class="panel controls-panel" aria-label="Pengaturan tes">
         <div class="control-row">
           <!-- Key Mode -->
-          <div class="control-group">
+          <div id="keyModeControlGroup" class="control-group">
             <span class="control-label">Key Mode</span>
             <div id="keyModeGroup" class="segmented" role="radiogroup" aria-label="Pilih jumlah tombol">
               <button type="button" class="seg-btn active" data-keys="4">4K</button>
@@ -94,6 +96,7 @@
               <button type="button" class="seg-btn active" data-type="time">Time</button>
               <button type="button" class="seg-btn" data-type="clicks">Clicks</button>
               <button type="button" class="seg-btn" data-type="ln">LN Release</button>
+              <button type="button" class="seg-btn" data-type="replay">Replay (.osr)</button>
             </div>
           </div>
 
@@ -122,7 +125,6 @@
 
         <!-- LN Mode Settings Row -->
         <div id="lnSettingsRow" class="ln-settings-row hidden">
-          <!-- Pattern -->
           <div class="control-group">
             <span class="control-label">Pola LN (Pattern)</span>
             <div id="lnPatternGroup" class="segmented" role="radiogroup" aria-label="Pilih pola LN">
@@ -132,7 +134,6 @@
             </div>
           </div>
 
-          <!-- Scroll Speed -->
           <div class="control-group">
             <span class="control-label">Scroll Speed</span>
             <div id="lnScrollSpeedGroup" class="segmented" role="radiogroup" aria-label="Pilih kecepatan jatuh LN">
@@ -142,7 +143,6 @@
             </div>
           </div>
 
-          <!-- Target Hold -->
           <div class="control-group control-group-grow">
             <span class="control-label">Target Hold (ms)</span>
             <div class="target-controls">
@@ -167,7 +167,6 @@
             </div>
           </div>
 
-          <!-- LN Count -->
           <div class="control-group">
             <span class="control-label">Repetisi LN</span>
             <div class="target-controls">
@@ -206,168 +205,440 @@
         </div>
       </section>
 
-      <!-- Live Arena -->
-      <section class="panel arena-panel" aria-label="Area tes dan visualizer">
-        <div class="arena-header">
-          <div class="status-pill" id="statusPill" data-state="idle">
-            <span class="status-dot"></span>
-            <span id="statusText">Siap — tekan tombol keybind mana saja buat mulai</span>
-          </div>
-
-          <div class="arena-actions">
-            <button id="setKeybindBtn" class="ghost-btn" type="button" title="Atur semua keybind beruntun dari kiri ke kanan">
-              Set Keybind
-            </button>
-            <button id="resetKeybindsBtn" class="ghost-btn" type="button" title="Kembalikan keybind default untuk mode ini">
-              Default
-            </button>
-            <button id="resetBtn" class="primary-btn" type="button" title="Reset / Retry (Esc atau Tab)">
-              <span>Reset / Retry</span>
-              <kbd>Esc</kbd>
-              <kbd>Tab</kbd>
-            </button>
-          </div>
-        </div>
-
-        <!-- Live Telemetry Strip -->
-        <div class="live-hud">
-          <div class="hud-item">
-            <span class="hud-label" id="hudProgressLabel">Sisa Waktu</span>
-            <span class="hud-value mono" id="hudProgressValue">10.00s</span>
-          </div>
-          <div class="hud-item">
-            <span class="hud-label" id="hudCountLabel">Total Taps</span>
-            <span class="hud-value mono" id="hudTaps">0</span>
-          </div>
-          <div class="hud-item">
-            <span class="hud-label" id="hudPrimaryLabel">Overall KPS</span>
-            <span class="hud-value mono" id="hudKps">0.00</span>
-          </div>
-          <div class="hud-item hud-left">
-            <span class="hud-label" id="hudLeftLabel">Kiri KPS</span>
-            <span class="hud-value mono" id="hudLeftKps">0.00</span>
-          </div>
-          <div class="hud-item hud-right">
-            <span class="hud-label" id="hudRightLabel">Kanan KPS</span>
-            <span class="hud-value mono" id="hudRightKps">0.00</span>
-          </div>
-          <div class="hud-item">
-            <span class="hud-label" id="hudUrLabel">Live UR</span>
-            <span class="hud-value mono" id="hudUr">—</span>
-          </div>
-        </div>
-
-        <!-- Progress Bar -->
-        <div class="test-progress-track" aria-hidden="true">
-          <div id="testProgressFill" class="test-progress-fill"></div>
-        </div>
-
-        <!-- Unified Vertical Playfield Stage (Canvas Above Keycaps, Pixel-Aligned) -->
-        <div class="playfield-wrap">
-          <div class="stage-toolbar">
-            <span id="stageModeTitle" class="stage-mode-title">Key Overlay Trail</span>
-
-            <!-- Trail Speed Slider (Time / Clicks mode) -->
-            <label id="trailSpeedControl" class="trail-speed-control" for="trailSpeedSlider">
-              <span>Trail Speed</span>
-              <input
-                id="trailSpeedSlider"
-                type="range"
-                min="180"
-                max="700"
-                step="20"
-                value="360"
-                aria-label="Kecepatan scroll key trail"
-              />
-              <span id="trailSpeedValue" class="mono">360 px/s</span>
-            </label>
-
-            <!-- LN Mode Quick Info (LN mode) -->
-            <span id="lnStageBadge" class="meta-badge mono hidden">Single LN · Sedang · 250ms</span>
-          </div>
-
-          <div class="playfield-stage" id="playfieldStage">
-            <div id="laneCanvasBox" class="lane-canvas-box mode-trail">
-              <canvas id="laneCanvas" aria-label="Area visual Key Trail atau Vertical LN Receptor Lane"></canvas>
+      <!-- ================================================================
+           STANDARD / LN ARENA & RESULTS
+           ================================================================ -->
+      <div id="liveBenchmarkContainer" class="mode-container">
+        <!-- Live Arena -->
+        <section class="panel arena-panel" aria-label="Area tes dan visualizer">
+          <div class="arena-header">
+            <div class="status-pill" id="statusPill" data-state="idle">
+              <span class="status-dot"></span>
+              <span id="statusText">Siap — tekan tombol keybind mana saja buat mulai</span>
             </div>
 
-            <!-- Live Key Visualizer -->
-            <div id="keyVisualizer" class="key-visualizer" role="group" aria-label="Live Key Visualizer">
-              <!-- Keycaps rendered dynamically -->
+            <div class="arena-actions">
+              <button id="setKeybindBtn" class="ghost-btn" type="button" title="Atur semua keybind beruntun dari kiri ke kanan">
+                Set Keybind
+              </button>
+              <button id="resetKeybindsBtn" class="ghost-btn" type="button" title="Kembalikan keybind default untuk mode ini">
+                Default
+              </button>
+              <button id="resetBtn" class="primary-btn" type="button" title="Reset / Retry (Esc atau Tab)">
+                <span>Reset / Retry</span>
+                <kbd>Esc</kbd>
+                <kbd>Tab</kbd>
+              </button>
             </div>
           </div>
 
-          <div class="visualizer-meta">
-            <div class="legend">
-              <span class="legend-item"><i class="dot dot-left"></i>Tangan Kiri</span>
-              <span id="legendCenter" class="legend-item hidden"><i class="dot dot-center"></i>Thumb / Center</span>
-              <span class="legend-item"><i class="dot dot-right"></i>Tangan Kanan</span>
-              <span id="legendLnZone" class="legend-item hidden"><i class="dot dot-ok"></i>Release Zone (±25ms)</span>
+          <!-- Live Telemetry Strip -->
+          <div class="live-hud">
+            <div class="hud-item">
+              <span class="hud-label" id="hudProgressLabel">Sisa Waktu</span>
+              <span class="hud-value mono" id="hudProgressValue">10.00s</span>
             </div>
-            <p id="rebindHint" class="rebind-hint">Klik tombol paling kiri atau "Set Keybind" buat rebind beruntun</p>
-          </div>
-        </div>
-
-        <!-- Live Real-Time KPS Mini Chart (Time / Clicks Mode) -->
-        <div id="liveChartWrap" class="live-chart-wrap" aria-label="Grafik KPS real-time">
-          <div class="live-chart-head">
-            <span class="live-chart-title">Live KPS (1.0s Window)</span>
-            <div class="live-chart-values mono">
-              <span class="lcv-left" id="liveChartLeftVal">L 0.0</span>
-              <span class="lcv-sep">/</span>
-              <span class="lcv-right" id="liveChartRightVal">R 0.0</span>
+            <div class="hud-item">
+              <span class="hud-label" id="hudCountLabel">Total Taps</span>
+              <span class="hud-value mono" id="hudTaps">0</span>
+            </div>
+            <div class="hud-item">
+              <span class="hud-label" id="hudPrimaryLabel">Overall KPS</span>
+              <span class="hud-value mono" id="hudKps">0.00</span>
+            </div>
+            <div class="hud-item hud-left">
+              <span class="hud-label" id="hudLeftLabel">Kiri KPS</span>
+              <span class="hud-value mono" id="hudLeftKps">0.00</span>
+            </div>
+            <div class="hud-item hud-right">
+              <span class="hud-label" id="hudRightLabel">Kanan KPS</span>
+              <span class="hud-value mono" id="hudRightKps">0.00</span>
+            </div>
+            <div class="hud-item">
+              <span class="hud-label" id="hudUrLabel">Live UR</span>
+              <span class="hud-value mono" id="hudUr">—</span>
             </div>
           </div>
-          <div class="live-chart-canvas-box">
-            <canvas id="liveKpsCanvas" aria-label="Grafik garis KPS Kiri dan Kanan secara real-time"></canvas>
+
+          <!-- Progress Bar -->
+          <div class="test-progress-track" aria-hidden="true">
+            <div id="testProgressFill" class="test-progress-fill"></div>
           </div>
-        </div>
 
-        <!-- Toast / Feedback Banner -->
-        <div id="feedbackToast" class="feedback-toast hidden" role="status" aria-live="polite"></div>
-      </section>
+          <!-- Unified Vertical Playfield Stage -->
+          <div class="playfield-wrap">
+            <div class="stage-toolbar">
+              <span id="stageModeTitle" class="stage-mode-title">Key Overlay Trail</span>
 
-      <!-- Results Section -->
-      <section id="resultsSection" class="results-section" aria-label="Hasil analisis tes">
-        <div id="emptyResults" class="panel empty-results">
-          <p class="empty-title">Belum ada data tes</p>
-          <p class="empty-desc">
-            Mulai tekan tombol keybind-mu di atas — tes jalan otomatis pas ketukan pertama. Hasil komparasi <strong>Tangan Kiri vs Kanan</strong>, <strong>UR</strong>, <strong>Breakdown Per-Jari</strong>, dan <strong>Grafik</strong> bakal langsung muncul di sini.
-          </p>
-        </div>
+              <label id="trailSpeedControl" class="trail-speed-control" for="trailSpeedSlider">
+                <span>Trail Speed</span>
+                <input
+                  id="trailSpeedSlider"
+                  type="range"
+                  min="180"
+                  max="700"
+                  step="20"
+                  value="360"
+                  aria-label="Kecepatan scroll key trail"
+                />
+                <span id="trailSpeedValue" class="mono">360 px/s</span>
+              </label>
 
-        <div id="resultsContent" class="results-content hidden">
-          <!-- Left vs Right Comparison -->
-          <div class="panel comparison-panel">
-            <div class="section-head">
-              <div>
-                <h2 id="compareHeading">Komparasi Tangan Kiri vs Kanan</h2>
-                <p id="compareSubheading" class="section-sub">Perbandingan kecepatan dan konsistensi antar tangan</p>
+              <span id="lnStageBadge" class="meta-badge mono hidden">Single LN · Sedang · 250ms</span>
+            </div>
+
+            <div class="playfield-stage" id="playfieldStage">
+              <div id="laneCanvasBox" class="lane-canvas-box mode-trail">
+                <canvas id="laneCanvas" aria-label="Area visual Key Trail atau Vertical LN Receptor Lane"></canvas>
+              </div>
+
+              <div id="keyVisualizer" class="key-visualizer" role="group" aria-label="Live Key Visualizer">
+                <!-- Keycaps rendered dynamically -->
+              </div>
+            </div>
+
+            <div class="visualizer-meta">
+              <div class="legend">
+                <span class="legend-item"><i class="dot dot-left"></i>Tangan Kiri</span>
+                <span id="legendCenter" class="legend-item hidden"><i class="dot dot-center"></i>Thumb / Center</span>
+                <span class="legend-item"><i class="dot dot-right"></i>Tangan Kanan</span>
+                <span id="legendLnZone" class="legend-item hidden"><i class="dot dot-ok"></i>Release Zone (±25ms)</span>
+              </div>
+              <p id="rebindHint" class="rebind-hint">Klik tombol paling kiri atau "Set Keybind" buat rebind beruntun</p>
+            </div>
+          </div>
+
+          <!-- Live Real-Time KPS Mini Chart -->
+          <div id="liveChartWrap" class="live-chart-wrap" aria-label="Grafik KPS real-time">
+            <div class="live-chart-head">
+              <span class="live-chart-title">Live KPS (1.0s Window)</span>
+              <div class="live-chart-values mono">
+                <span class="lcv-left" id="liveChartLeftVal">L 0.0</span>
+                <span class="lcv-sep">/</span>
+                <span class="lcv-right" id="liveChartRightVal">R 0.0</span>
+              </div>
+            </div>
+            <div class="live-chart-canvas-box">
+              <canvas id="liveKpsCanvas" aria-label="Grafik garis KPS Kiri dan Kanan secara real-time"></canvas>
+            </div>
+          </div>
+
+          <!-- Toast / Feedback Banner -->
+          <div id="feedbackToast" class="feedback-toast hidden" role="status" aria-live="polite"></div>
+        </section>
+
+        <!-- Results Section -->
+        <section id="resultsSection" class="results-section" aria-label="Hasil analisis tes">
+          <div id="emptyResults" class="panel empty-results">
+            <p class="empty-title">Belum ada data tes</p>
+            <p class="empty-desc">
+              Mulai tekan tombol keybind-mu di atas — tes jalan otomatis pas ketukan pertama. Hasil komparasi <strong>Tangan Kiri vs Kanan</strong>, <strong>UR</strong>, <strong>Breakdown Per-Jari</strong>, dan <strong>Grafik</strong> bakal langsung muncul di sini.
+            </p>
+          </div>
+
+          <div id="resultsContent" class="results-content hidden">
+            <div class="panel comparison-panel">
+              <div class="section-head">
+                <div>
+                  <h2 id="compareHeading">Komparasi Tangan Kiri vs Kanan</h2>
+                  <p id="compareSubheading" class="section-sub">Perbandingan kecepatan dan konsistensi antar tangan</p>
+                </div>
+                <div class="badge-row">
+                  <span id="resultMetaBadge" class="meta-badge mono">4K · 10s</span>
+                  <span id="centerSummaryBadge" class="meta-badge meta-center hidden"></span>
+                </div>
+              </div>
+
+              <div class="compare-grid">
+                <div class="hand-card hand-left">
+                  <div class="hand-card-head">
+                    <span class="hand-tag">Tangan Kiri (L)</span>
+                    <span class="hand-taps mono" id="resLeftTaps">0 taps</span>
+                  </div>
+                  <div class="hand-metrics" id="leftMetricsGrid">
+                    <div class="hand-metric">
+                      <span class="metric-label" id="resLeftLabel1">KPS Kiri</span>
+                      <span class="metric-val mono" id="resLeftVal1">0.00</span>
+                    </div>
+                    <div class="hand-metric">
+                      <span class="metric-label" id="resLeftLabel2">UR Kiri</span>
+                      <span class="metric-val mono" id="resLeftVal2">—</span>
+                    </div>
+                    <div class="hand-metric hidden" id="resLeftMetric3">
+                      <span class="metric-label">Release Acc</span>
+                      <span class="metric-val mono" id="resLeftVal3">—</span>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="hand-card hand-right">
+                  <div class="hand-card-head">
+                    <span class="hand-tag">Tangan Kanan (R)</span>
+                    <span class="hand-taps mono" id="resRightTaps">0 taps</span>
+                  </div>
+                  <div class="hand-metrics" id="rightMetricsGrid">
+                    <div class="hand-metric">
+                      <span class="metric-label" id="resRightLabel1">KPS Kanan</span>
+                      <span class="metric-val mono" id="resRightVal1">0.00</span>
+                    </div>
+                    <div class="hand-metric">
+                      <span class="metric-label" id="resRightLabel2">UR Kanan</span>
+                      <span class="metric-val mono" id="resRightVal2">—</span>
+                    </div>
+                    <div class="hand-metric hidden" id="resRightMetric3">
+                      <span class="metric-label">Release Acc</span>
+                      <span class="metric-val mono" id="resRightVal3">—</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="balance-block">
+                <div class="balance-labels">
+                  <span class="balance-left mono" id="resBalanceLeft">50.0% L</span>
+                  <span class="balance-title" id="balanceTitle">Hand Balance</span>
+                  <span class="balance-right mono" id="resBalanceRight">50.0% R</span>
+                </div>
+                <div class="balance-bar-track" role="img" aria-label="Rasio balance tangan kiri dan kanan">
+                  <div id="balanceFillLeft" class="balance-fill-left" style="width: 50%"></div>
+                  <div class="balance-midline" aria-hidden="true"></div>
+                </div>
+              </div>
+
+              <div id="verdictBox" class="verdict-box" data-tone="neutral">
+                <div class="verdict-badge" id="verdictBadge">Analisis</div>
+                <div class="verdict-body">
+                  <p class="verdict-title" id="verdictTitle">—</p>
+                  <p class="verdict-desc" id="verdictDesc">—</p>
+                </div>
+              </div>
+            </div>
+
+            <div class="panel chart-panel">
+              <div class="section-head">
+                <div>
+                  <h2 id="chartTitle">Grafik Stamina &amp; Speed (KPS)</h2>
+                  <p id="chartSubtitle" class="section-sub">KPS Tangan Kiri vs Tangan Kanan sepanjang tes buat lihat kapan stamina mulai turun</p>
+                </div>
+                <span class="meta-badge mono" id="chartWindowBadge">Window 1.0s</span>
+              </div>
+              <div class="chart-container">
+                <canvas id="staminaChart" aria-label="Grafik perbandingan Tangan Kiri vs Tangan Kanan"></canvas>
+              </div>
+            </div>
+
+            <div class="panel breakdown-panel">
+              <div class="section-head">
+                <div>
+                  <h2 id="breakdownTitle">Per-Key Breakdown</h2>
+                  <p id="breakdownSubtitle" class="section-sub">Jumlah tap &amp; rata-rata hold time (ms) tiap jari buat deteksi jari lemah atau potensi fingerlock</p>
+                </div>
+              </div>
+              <div id="perKeyGrid" class="per-key-grid">
+                <!-- Populated dynamically -->
+              </div>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <!-- ================================================================
+           REPLAY (.OSR) ANALYZER & INTERACTIVE VIEWER
+           ================================================================ -->
+      <div id="replayModeContainer" class="mode-container hidden" aria-label="osu!mania Replay Analyzer">
+        <!-- Upload / Drag & Drop Panel -->
+        <section class="panel replay-upload-panel">
+          <div class="section-head">
+            <div>
+              <h2>Upload Replay osu!mania (.osr)</h2>
+              <p class="section-sub">100% diproses lokal di browser kamu — file tidak dikirim ke server mana pun</p>
+            </div>
+            <button id="replayClearBtn" class="ghost-btn hidden" type="button">Reset File</button>
+          </div>
+
+          <div class="dropzone-grid">
+            <!-- .osr Dropzone (Required) -->
+            <div id="osrDropzone" class="dropzone" tabindex="0" role="button" aria-label="Upload file replay .osr">
+              <input id="osrFileInput" type="file" accept=".osr" class="hidden" />
+              <div class="dropzone-badge required">WAJIB</div>
+              <p class="dropzone-title">File Replay <code>.osr</code></p>
+              <p id="osrFileStatus" class="dropzone-sub">Drag &amp; drop atau klik untuk pilih file .osr (osu!mania)</p>
+            </div>
+
+            <!-- .osu Dropzone (Optional) -->
+            <div id="osuDropzone" class="dropzone" tabindex="0" role="button" aria-label="Upload file beatmap .osu opsional">
+              <input id="osuFileInput" type="file" accept=".osu" class="hidden" />
+              <div class="dropzone-badge optional">OPSIONAL</div>
+              <p class="dropzone-title">File Beatmap <code>.osu</code></p>
+              <p id="osuFileStatus" class="dropzone-sub">Tambahkan .osu buat lihat note asli + hitung Hit Error, LN Release Error &amp; UR</p>
+            </div>
+          </div>
+
+          <div id="replayErrorBanner" class="replay-error-banner hidden" role="alert"></div>
+        </section>
+
+        <!-- Replay Content (Shown once .osr is parsed) -->
+        <div id="replayWorkspace" class="replay-workspace hidden">
+          <!-- Replay Header Info & Viewer -->
+          <section class="panel replay-viewer-panel">
+            <div class="replay-meta-bar">
+              <div class="replay-player-info">
+                <h2 id="replayTitleHeading">Player Replay</h2>
+                <p id="replayMetaSubtitle" class="section-sub mono">osu!mania · Score 0</p>
               </div>
               <div class="badge-row">
-                <span id="resultMetaBadge" class="meta-badge mono">4K · 10s</span>
-                <span id="centerSummaryBadge" class="meta-badge meta-center hidden"></span>
+                <span id="replayModsBadge" class="meta-badge mono">NoMod</span>
+                <span id="replayKeysBadge" class="meta-badge mono">4K</span>
+                <span id="replayOsuBadge" class="meta-badge hidden">.osu Aktif</span>
               </div>
+            </div>
+
+            <!-- Viewer Controls Toolbar -->
+            <div class="replay-viewer-toolbar">
+              <div class="replay-tool-left">
+                <div id="replayScrollDirGroup" class="segmented" role="radiogroup" aria-label="Arah scroll replay">
+                  <button type="button" class="seg-btn active" data-dir="down">Downscroll</button>
+                  <button type="button" class="seg-btn" data-dir="up">Upscroll</button>
+                </div>
+
+                <div id="replayKeyOverrideWrap" class="replay-key-override">
+                  <span class="control-label">Keys</span>
+                  <div id="replayKeyOverrideGroup" class="segmented" role="radiogroup" aria-label="Override jumlah key replay">
+                    <button type="button" class="seg-btn" data-rkeys="4">4K</button>
+                    <button type="button" class="seg-btn" data-rkeys="5">5K</button>
+                    <button type="button" class="seg-btn" data-rkeys="6">6K</button>
+                    <button type="button" class="seg-btn" data-rkeys="7">7K</button>
+                    <button type="button" class="seg-btn" data-rkeys="8">8K</button>
+                  </div>
+                </div>
+              </div>
+
+              <label class="trail-speed-control" for="replayScrollSpeedSlider">
+                <span>Scroll Speed</span>
+                <input
+                  id="replayScrollSpeedSlider"
+                  type="range"
+                  min="250"
+                  max="1100"
+                  step="25"
+                  value="560"
+                  aria-label="Kecepatan scroll replay viewer"
+                />
+                <span id="replayScrollSpeedVal" class="mono">560 px/s</span>
+              </label>
+            </div>
+
+            <!-- Replay Canvas Stage -->
+            <div class="replay-canvas-box">
+              <canvas id="replayCanvas" aria-label="Interactive osu!mania Replay Viewer"></canvas>
+            </div>
+
+            <!-- Legend -->
+            <div class="visualizer-meta">
+              <div class="legend">
+                <span class="legend-item"><i class="dot dot-left"></i>Input Kiri (.osr)</span>
+                <span id="replayLegendCenter" class="legend-item hidden"><i class="dot dot-center"></i>Input Thumb (.osr)</span>
+                <span class="legend-item"><i class="dot dot-right"></i>Input Kanan (.osr)</span>
+                <span id="replayLegendOsu" class="legend-item hidden"><i class="dot dot-osu"></i>Note / LN Asli (.osu)</span>
+              </div>
+              <span class="rebind-hint">Shortcut: <kbd>Space</kbd> Play/Pause · <kbd>←</kbd>/<kbd>→</kbd> ±5s</span>
+            </div>
+
+            <!-- Playback Controls -->
+            <div class="playback-bar">
+              <div class="playback-transport">
+                <button id="replayBackBtn" class="ghost-btn mono" type="button" title="Mundur 5 detik (Panah Kiri)">-5s</button>
+                <button id="replayPlayBtn" class="primary-btn" type="button" title="Play / Pause (Space)">
+                  <span id="replayPlayBtnLabel">Play</span>
+                </button>
+                <button id="replayFwdBtn" class="ghost-btn mono" type="button" title="Maju 5 detik (Panah Kanan)">+5s</button>
+              </div>
+
+              <div class="playback-scrubber">
+                <span id="replayTimeCurrent" class="mono time-code">0:00.0</span>
+                <input
+                  id="replayScrubber"
+                  type="range"
+                  min="0"
+                  max="1000"
+                  step="10"
+                  value="0"
+                  aria-label="Timeline scrubber replay"
+                />
+                <span id="replayTimeTotal" class="mono time-code">0:00.0</span>
+              </div>
+
+              <div id="replaySpeedGroup" class="segmented" role="radiogroup" aria-label="Kecepatan playback replay">
+                <button type="button" class="seg-btn" data-rate="0.25">0.25x</button>
+                <button type="button" class="seg-btn" data-rate="0.5">0.5x</button>
+                <button type="button" class="seg-btn" data-rate="0.75">0.75x</button>
+                <button type="button" class="seg-btn active" data-rate="1">1.0x</button>
+              </div>
+            </div>
+          </section>
+
+          <!-- Replay Overall Telemetry Strip -->
+          <section class="panel">
+            <div class="section-head">
+              <div>
+                <h2>Ringkasan Statistik Replay</h2>
+                <p class="section-sub">Analisis menyeluruh dari seluruh stream input file <code>.osr</code></p>
+              </div>
+              <span id="replayPeakJumpBadge" class="meta-badge mono clickable-badge" title="Klik untuk lompat ke detik Peak KPS">Peak @ 0:00</span>
+            </div>
+
+            <div class="replay-summary-grid">
+              <div class="hud-item">
+                <span class="hud-label">Overall KPS</span>
+                <span class="hud-value mono" id="repStatOverallKps">0.00</span>
+              </div>
+              <div class="hud-item">
+                <span class="hud-label">Peak KPS (1s)</span>
+                <span class="hud-value mono" id="repStatPeakKps">0.00</span>
+              </div>
+              <div class="hud-item">
+                <span class="hud-label">Total Presses</span>
+                <span class="hud-value mono" id="repStatTotalPresses">0</span>
+              </div>
+              <div class="hud-item">
+                <span class="hud-label">Avg Hold Time</span>
+                <span class="hud-value mono" id="repStatAvgHold">0.0 ms</span>
+              </div>
+            </div>
+          </section>
+
+          <!-- Replay Left vs Right Comparison -->
+          <section class="panel comparison-panel">
+            <div class="section-head">
+              <div>
+                <h2>Komparasi Tangan Kiri vs Kanan (Replay)</h2>
+                <p id="repCompareSub" class="section-sub">Perbandingan distribusi input dan hold time Kiri vs Kanan</p>
+              </div>
+              <span id="repCenterSummaryBadge" class="meta-badge meta-center hidden"></span>
             </div>
 
             <div class="compare-grid">
               <div class="hand-card hand-left">
                 <div class="hand-card-head">
                   <span class="hand-tag">Tangan Kiri (L)</span>
-                  <span class="hand-taps mono" id="resLeftTaps">0 taps</span>
+                  <span class="hand-taps mono" id="repLeftCount">0 presses</span>
                 </div>
-                <div class="hand-metrics" id="leftMetricsGrid">
+                <div class="hand-metrics" id="repLeftMetricsGrid">
                   <div class="hand-metric">
-                    <span class="metric-label" id="resLeftLabel1">KPS Kiri</span>
-                    <span class="metric-val mono" id="resLeftVal1">0.00</span>
+                    <span class="metric-label">Avg KPS</span>
+                    <span class="metric-val mono" id="repLeftKps">0.00</span>
                   </div>
                   <div class="hand-metric">
-                    <span class="metric-label" id="resLeftLabel2">UR Kiri</span>
-                    <span class="metric-val mono" id="resLeftVal2">—</span>
+                    <span class="metric-label">Avg Hold</span>
+                    <span class="metric-val mono" id="repLeftHold">0.0ms</span>
                   </div>
-                  <div class="hand-metric hidden" id="resLeftMetric3">
-                    <span class="metric-label">Release Acc</span>
-                    <span class="metric-val mono" id="resLeftVal3">—</span>
+                  <div class="hand-metric hidden" id="repLeftHitErrWrap">
+                    <span class="metric-label">Hit Error / UR</span>
+                    <span class="metric-val mono" id="repLeftHitErr">—</span>
+                  </div>
+                  <div class="hand-metric hidden" id="repLeftLnErrWrap">
+                    <span class="metric-label">LN Rel. Err / UR</span>
+                    <span class="metric-val mono" id="repLeftLnErr">—</span>
                   </div>
                 </div>
               </div>
@@ -375,20 +646,24 @@
               <div class="hand-card hand-right">
                 <div class="hand-card-head">
                   <span class="hand-tag">Tangan Kanan (R)</span>
-                  <span class="hand-taps mono" id="resRightTaps">0 taps</span>
+                  <span class="hand-taps mono" id="repRightCount">0 presses</span>
                 </div>
-                <div class="hand-metrics" id="rightMetricsGrid">
+                <div class="hand-metrics" id="repRightMetricsGrid">
                   <div class="hand-metric">
-                    <span class="metric-label" id="resRightLabel1">KPS Kanan</span>
-                    <span class="metric-val mono" id="resRightVal1">0.00</span>
+                    <span class="metric-label">Avg KPS</span>
+                    <span class="metric-val mono" id="repRightKps">0.00</span>
                   </div>
                   <div class="hand-metric">
-                    <span class="metric-label" id="resRightLabel2">UR Kanan</span>
-                    <span class="metric-val mono" id="resRightVal2">—</span>
+                    <span class="metric-label">Avg Hold</span>
+                    <span class="metric-val mono" id="repRightHold">0.0ms</span>
                   </div>
-                  <div class="hand-metric hidden" id="resRightMetric3">
-                    <span class="metric-label">Release Acc</span>
-                    <span class="metric-val mono" id="resRightVal3">—</span>
+                  <div class="hand-metric hidden" id="repRightHitErrWrap">
+                    <span class="metric-label">Hit Error / UR</span>
+                    <span class="metric-val mono" id="repRightHitErr">—</span>
+                  </div>
+                  <div class="hand-metric hidden" id="repRightLnErrWrap">
+                    <span class="metric-label">LN Rel. Err / UR</span>
+                    <span class="metric-val mono" id="repRightLnErr">—</span>
                   </div>
                 </div>
               </div>
@@ -397,54 +672,54 @@
             <!-- Hand Balance Bar -->
             <div class="balance-block">
               <div class="balance-labels">
-                <span class="balance-left mono" id="resBalanceLeft">50.0% L</span>
-                <span class="balance-title" id="balanceTitle">Hand Balance</span>
-                <span class="balance-right mono" id="resBalanceRight">50.0% R</span>
+                <span class="balance-left mono" id="repBalanceLeft">50.0% L</span>
+                <span class="balance-title">Hand Balance</span>
+                <span class="balance-right mono" id="repBalanceRight">50.0% R</span>
               </div>
-              <div class="balance-bar-track" role="img" aria-label="Rasio balance tangan kiri dan kanan">
-                <div id="balanceFillLeft" class="balance-fill-left" style="width: 50%"></div>
+              <div class="balance-bar-track" role="img" aria-label="Rasio balance tangan kiri dan kanan pada replay">
+                <div id="repBalanceFillLeft" class="balance-fill-left" style="width: 50%"></div>
                 <div class="balance-midline" aria-hidden="true"></div>
               </div>
             </div>
 
-            <!-- Verdict Box -->
-            <div id="verdictBox" class="verdict-box" data-tone="neutral">
-              <div class="verdict-badge" id="verdictBadge">Analisis</div>
+            <!-- Replay Verdict -->
+            <div id="repVerdictBox" class="verdict-box" data-tone="neutral">
+              <div class="verdict-badge" id="repVerdictBadge">Analisis</div>
               <div class="verdict-body">
-                <p class="verdict-title" id="verdictTitle">—</p>
-                <p class="verdict-desc" id="verdictDesc">—</p>
+                <p class="verdict-title" id="repVerdictTitle">—</p>
+                <p class="verdict-desc" id="repVerdictDesc">—</p>
               </div>
             </div>
-          </div>
+          </section>
 
-          <!-- Dual-Line Chart -->
-          <div class="panel chart-panel">
+          <!-- Replay KPS Timeline Chart (Click to Seek) -->
+          <section class="panel chart-panel">
             <div class="section-head">
               <div>
-                <h2 id="chartTitle">Grafik Stamina &amp; Speed (KPS)</h2>
-                <p id="chartSubtitle" class="section-sub">KPS Tangan Kiri vs Tangan Kanan sepanjang tes buat lihat kapan stamina mulai turun</p>
+                <h2>Grafik KPS Sepanjang Map</h2>
+                <p class="section-sub">Klik titik mana saja di grafik untuk langsung melompat ke detik tersebut di Replay Viewer</p>
               </div>
-              <span class="meta-badge mono" id="chartWindowBadge">Window 1.0s</span>
+              <span class="meta-badge mono">Klik Grafik → Seek</span>
             </div>
-            <div class="chart-container">
-              <canvas id="staminaChart" aria-label="Grafik perbandingan Tangan Kiri vs Tangan Kanan"></canvas>
+            <div class="chart-container replay-kps-chart-box">
+              <canvas id="replayKpsChart" aria-label="Grafik KPS sepanjang map replay"></canvas>
             </div>
-          </div>
+          </section>
 
-          <!-- Per-Key Breakdown -->
-          <div class="panel breakdown-panel">
+          <!-- Replay Per-Key Breakdown -->
+          <section class="panel breakdown-panel">
             <div class="section-head">
               <div>
-                <h2 id="breakdownTitle">Per-Key Breakdown</h2>
-                <p id="breakdownSubtitle" class="section-sub">Jumlah tap &amp; rata-rata hold time (ms) tiap jari buat deteksi jari lemah atau potensi fingerlock</p>
+                <h2>Per-Key Breakdown (Replay)</h2>
+                <p id="repBreakdownSub" class="section-sub">Distribusi input dan rata-rata hold time (ms) per kolom jari</p>
               </div>
             </div>
-            <div id="perKeyGrid" class="per-key-grid">
+            <div id="replayPerKeyGrid" class="per-key-grid">
               <!-- Populated dynamically -->
             </div>
-          </div>
+          </section>
         </div>
-      </section>
+      </div>
 
       <!-- PE-LAB Other Experiments Card -->
       <section class="pelab-promo" aria-label="Eksperimen PE-LAB lainnya">
