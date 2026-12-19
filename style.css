@@ -2890,22 +2890,86 @@ select {
 .pelab-promo-card:hover .pelab-promo-cta { background: var(--accent-hover); }
 .pelab-promo-card:hover .pelab-promo-cta svg { transform: translateX(3px); }
 
-/* Footer */
+/* Footer (Upgraded osu! Layered Card Bar) */
 .footer {
   margin-top: auto;
-  padding: 6px 12px 0;
-  text-align: center;
-  font-size: 0.78rem;
-  color: var(--text-dim);
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
+  padding: 2px 0 0;
 }
 
-.footer p { margin: 0; }
-.footer a { color: var(--link-pink); text-decoration: none; font-weight: 600; }
-.footer a:hover { color: var(--accent); text-decoration: underline; text-underline-offset: 3px; }
-.footer-disclaimer { font-size: 0.72rem; opacity: 0.85; }
+.footer-card {
+  background: var(--sheet);
+  border: 1px solid var(--border);
+  border-top: 2px solid var(--accent);
+  border-radius: var(--radius-md);
+  padding: 16px 22px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.24);
+}
+
+.footer-lines {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.footer p {
+  margin: 0;
+  line-height: 1.55;
+}
+
+.footer-line-main {
+  font-size: 0.81rem;
+  color: var(--text-muted);
+}
+
+.footer-line-main strong {
+  color: var(--text);
+  font-weight: 700;
+}
+
+.footer-line-tech {
+  font-size: 0.76rem;
+  color: var(--text-dim);
+}
+
+.footer-sep {
+  margin: 0 5px;
+  color: var(--text-dim);
+}
+
+.footer-pipe {
+  margin: 0 8px;
+  color: rgba(255, 255, 255, 0.18);
+}
+
+.footer a {
+  color: var(--link-pink);
+  text-decoration: none;
+  font-weight: 600;
+  transition: color 0.14s ease;
+}
+
+.footer a:hover {
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.footer-brand-link {
+  color: var(--accent) !important;
+  font-weight: 700 !important;
+}
+
+.footer-disclaimer {
+  padding-top: 9px;
+  border-top: 1px solid var(--border);
+  font-size: 0.72rem;
+  color: var(--text-dim);
+  opacity: 0.9;
+}
 
 /* ==========================================================================
    Fullscreen / Focus Mode Observational HUD (100vw x 100vh)
@@ -3595,6 +3659,106 @@ body.focus-mode-active {
   font-size: 0.81rem;
   color: var(--text-muted);
   line-height: 1.55;
+}
+
+/* Credits & Technology Tab inside Guide Modal */
+.credits-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.credits-list li {
+  background: var(--surface-muted);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 11px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.credit-title-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 10px;
+}
+
+.credit-link {
+  font-size: 0.86rem;
+  font-weight: 700;
+  color: var(--link-pink);
+  text-decoration: none;
+}
+
+.credit-link:hover {
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.credit-tag {
+  font-size: 0.68rem;
+  font-weight: 600;
+  padding: 2px 7px;
+  border-radius: 5px;
+  background: var(--surface-elev);
+  color: var(--text-muted);
+  text-decoration: none;
+  transition: background-color 0.14s ease, color 0.14s ease;
+}
+
+a.credit-tag:hover {
+  background: var(--accent-soft);
+  color: var(--link-pink);
+}
+
+.credits-list p {
+  margin: 0;
+  font-size: 0.8rem;
+  color: var(--text-muted);
+  line-height: 1.5;
+}
+
+.credits-list code {
+  font-family: var(--font-mono);
+  font-size: 0.76rem;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--surface-elev);
+  color: var(--text);
+}
+
+.credit-inline-link {
+  color: var(--link-pink);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.credit-inline-link:hover {
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.credits-disclaimer {
+  margin-top: 10px;
+  padding: 12px 14px;
+  border-radius: var(--radius-sm);
+  background: rgba(255, 102, 171, 0.08);
+  border: 1px solid var(--accent-border);
+  font-size: 0.78rem;
+  color: var(--text-muted);
+  line-height: 1.55;
+}
+
+.credits-disclaimer strong {
+  color: var(--text);
 }
 
 /* ==========================================================================

@@ -1093,7 +1093,6 @@
               <div class="collapsible-head-main">
                 <h2>
                   Judgement / OD Simulator
-                  <span class="est-pill est-pill-head mono">~ ESTIMASI</span>
                   <span class="info-tip" tabindex="0" data-tip="Hasil re-judge bersifat estimasi (±0.1%–0.3%) karena file .osr hanya menyimpan timestamp input per frame, bukan polling rate mentah saat bermain.">ⓘ</span>
                 </h2>
                 <p id="odSimWindowDesc" class="section-sub mono">OD 8.0 · MAX ±16ms · 300 ±40.5ms · LN ScoreV1 Combined</p>
@@ -1449,18 +1448,34 @@
     </main>
     </div>
 
-    <!-- Footer -->
+    <!-- Footer (Layered osu! Web Style) -->
     <footer class="footer">
-      <p>
-        <a href="https://fikrisalim-ra.github.io/PE-LAB/" target="_blank" rel="noopener noreferrer">PE-LAB</a> · Pengukuran | Inspired by
-        <a href="https://ckrisirkc.github.io/osuStreamSpeed.js/newindex.html" target="_blank" rel="noopener noreferrer">osuStreamSpeed.js</a>
-        (<a href="https://github.com/Ckrisirkc/osuStreamSpeed.js" target="_blank" rel="noopener noreferrer">GitHub</a>, original by arctic, rewritten by Ckris),
-        <a href="https://www.replayviewer.com/" target="_blank" rel="noopener noreferrer">ReplayViewer</a> &amp;
-        <a href="https://mania-tracker.com/" target="_blank" rel="noopener noreferrer">Mania Tracker</a>
-      </p>
-      <p class="footer-disclaimer">
-        Proyek independen untuk komunitas rhythm game — tidak berafiliasi dengan osu!, ppy Pty Ltd, maupun peppy.
-      </p>
+      <div class="footer-card">
+        <div class="footer-lines">
+          <p class="footer-line-main">
+            <a href="https://fikrisalim-ra.github.io/PE-LAB/" target="_blank" rel="noopener noreferrer" class="footer-brand-link">PE-LAB</a>
+            <span class="footer-sep">·</span>
+            <strong>Pengukuran</strong>
+            <span class="footer-pipe">|</span>
+            Inspired by
+            <a href="https://ckrisirkc.github.io/osuStreamSpeed.js/newindex.html" target="_blank" rel="noopener noreferrer">osuStreamSpeed.js</a>
+            (<a href="https://github.com/Ckrisirkc/osuStreamSpeed.js" target="_blank" rel="noopener noreferrer">GitHub</a>),
+            <a href="https://www.replayviewer.com/" target="_blank" rel="noopener noreferrer">ReplayViewer</a> &amp;
+            <a href="https://mania-tracker.com/" target="_blank" rel="noopener noreferrer">Mania Tracker</a>
+          </p>
+          <p class="footer-line-tech">
+            Powered by
+            <a href="https://github.com/MaxOhn/rosu-pp-js" target="_blank" rel="noopener noreferrer">rosu-pp-js</a> &amp;
+            <a href="https://stuk.github.io/jszip/" target="_blank" rel="noopener noreferrer">JSZip</a>
+            <span class="footer-sep">·</span>
+            Mod &amp; Rank icons from
+            <a href="https://github.com/ppy/osu-web" target="_blank" rel="noopener noreferrer">ppy/osu-web</a>
+          </p>
+        </div>
+        <p class="footer-disclaimer">
+          Proyek independen non-komersial untuk komunitas rhythm game — tidak berafiliasi dengan osu!, ppy Pty Ltd, maupun peppy.
+        </p>
+      </div>
     </footer>
   </div>
 
@@ -1792,6 +1807,7 @@
       <div id="guideTabGroup" class="segmented modal-tabs" role="tablist" aria-label="Tab panduan">
         <button type="button" class="seg-btn active" role="tab" aria-selected="true" data-tab="usage">Cara Pakai</button>
         <button type="button" class="seg-btn" role="tab" aria-selected="false" data-tab="glossary">Glosarium Istilah</button>
+        <button type="button" class="seg-btn" role="tab" aria-selected="false" data-tab="credits">Kredit &amp; Teknologi</button>
       </div>
 
       <div id="guideTabUsage" class="modal-body" role="tabpanel">
@@ -1855,6 +1871,81 @@
             <dd><strong>Hand Balance</strong> mengukur rasio beban Tangan Kiri vs Kanan. <strong>Avg Hold Time</strong> menunjukkan lama tombol ditahan (ms) untuk mendeteksi jari yang rawan <em>fingerlock</em>.</dd>
           </div>
         </dl>
+      </div>
+
+      <div id="guideTabCredits" class="modal-body hidden" role="tabpanel">
+        <div class="guide-section">
+          <h3>Inspirasi &amp; Referensi</h3>
+          <ul class="credits-list">
+            <li>
+              <div class="credit-title-row">
+                <a href="https://ckrisirkc.github.io/osuStreamSpeed.js/newindex.html" target="_blank" rel="noopener noreferrer" class="credit-link">osuStreamSpeed.js</a>
+                <a href="https://github.com/Ckrisirkc/osuStreamSpeed.js" target="_blank" rel="noopener noreferrer" class="credit-tag mono">GitHub</a>
+              </div>
+              <p>Konsep benchmark KPS/BPM &amp; Unstable Rate (UR) — original by <em>arctic</em>, rewritten by <em>Ckris</em>.</p>
+            </li>
+            <li>
+              <div class="credit-title-row">
+                <a href="https://www.replayviewer.com/" target="_blank" rel="noopener noreferrer" class="credit-link">ReplayViewer</a>
+              </div>
+              <p>Referensi visualisasi replay osu!mania &amp; dukungan custom skin <code>.osk</code>.</p>
+            </li>
+            <li>
+              <div class="credit-title-row">
+                <a href="https://mania-tracker.com/" target="_blank" rel="noopener noreferrer" class="credit-link">Mania Tracker</a>
+              </div>
+              <p>Referensi penyajian metrik performa, hero banner, dan analisis pola beatmap.</p>
+            </li>
+          </ul>
+        </div>
+
+        <div class="guide-section">
+          <h3>Teknologi &amp; Library (100% Client-Side)</h3>
+          <ul class="credits-list">
+            <li>
+              <div class="credit-title-row">
+                <a href="https://github.com/MaxOhn/rosu-pp-js" target="_blank" rel="noopener noreferrer" class="credit-link">rosu-pp-js (WebAssembly)</a>
+                <span class="credit-tag mono">WASM</span>
+              </div>
+              <p>Kalkulasi resmi Star Rating (SR), Final PP, If-FC PP, dan Live PP secara lokal langsung di browser.</p>
+            </li>
+            <li>
+              <div class="credit-title-row">
+                <a href="https://stuk.github.io/jszip/" target="_blank" rel="noopener noreferrer" class="credit-link">JSZip</a>
+              </div>
+              <p>Ekstraksi file arsip <code>.osz</code> (beatmap, audio &amp; background) dan <code>.osk</code> (custom skin) tanpa backend/server.</p>
+            </li>
+            <li>
+              <div class="credit-title-row">
+                <strong>HTML5 Canvas &amp; Web Audio API</strong>
+              </div>
+              <p>Rendering playfield 60fps, grafik statistik (Live KPS/BPM &amp; Hit Error Scatter Plot), hitsound, dan sinkronisasi audio/pitch (termasuk Nightcore).</p>
+            </li>
+            <li>
+              <div class="credit-title-row">
+                <a href="https://fonts.google.com/" target="_blank" rel="noopener noreferrer" class="credit-link">Google Fonts</a>
+                <span class="credit-tag mono">Plus Jakarta Sans · JetBrains Mono</span>
+              </div>
+              <p>Tipografi antarmuka bersih serta angka statistik presisi menggunakan <code>tabular-nums</code>.</p>
+            </li>
+          </ul>
+        </div>
+
+        <div class="guide-section">
+          <h3>Aset Visual &amp; Lisensi</h3>
+          <ul class="credits-list">
+            <li>
+              <div class="credit-title-row">
+                <strong>Ikon Mod &amp; Rank</strong>
+                <a href="https://github.com/ppy/osu-web" target="_blank" rel="noopener noreferrer" class="credit-tag mono">ppy/osu-web</a>
+              </div>
+              <p>Aset ikon Mod hexagon &amp; ikon Rank resmi diambil dari repositori <a href="https://github.com/ppy/osu-web" target="_blank" rel="noopener noreferrer" class="credit-inline-link">ppy/osu-web</a>.</p>
+            </li>
+          </ul>
+          <div class="credits-disclaimer">
+            <strong>Disclaimer:</strong> Seluruh hak cipta nama, merek, dan aset visual <strong>osu!</strong> adalah milik <strong>ppy Pty Ltd</strong>. <strong>Pengukuran</strong> adalah proyek eksperimen independen non-komersial di bawah <a href="https://fikrisalim-ra.github.io/PE-LAB/" target="_blank" rel="noopener noreferrer" class="credit-inline-link">PE-LAB</a> yang seluruh pemrosesannya berjalan 100% lokal di perangkat pengguna.
+          </div>
+        </div>
       </div>
     </div>
   </div>

@@ -115,6 +115,7 @@
     guideTabGroup: document.getElementById('guideTabGroup'),
     guideTabUsage: document.getElementById('guideTabUsage'),
     guideTabGlossary: document.getElementById('guideTabGlossary'),
+    guideTabCredits: document.getElementById('guideTabCredits'),
     soundToggle: document.getElementById('soundToggle'),
     soundLabel: document.getElementById('soundLabel'),
 
@@ -2933,9 +2934,11 @@
   }
 
   function setGuideTab(tabName) {
-    const isUsage = tabName === 'usage';
-    el.guideTabUsage.classList.toggle('hidden', !isUsage);
-    el.guideTabGlossary.classList.toggle('hidden', isUsage);
+    el.guideTabUsage.classList.toggle('hidden', tabName !== 'usage');
+    el.guideTabGlossary.classList.toggle('hidden', tabName !== 'glossary');
+    if (el.guideTabCredits) {
+      el.guideTabCredits.classList.toggle('hidden', tabName !== 'credits');
+    }
     el.guideTabGroup.querySelectorAll('.seg-btn').forEach((btn) => {
       const active = btn.dataset.tab === tabName;
       btn.classList.toggle('active', active);
