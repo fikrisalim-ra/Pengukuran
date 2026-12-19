@@ -35,6 +35,7 @@
     [256, 'HT'],
     [512, 'NC'],
     [1024, 'FL'],
+    [2048, 'AT'],
     [16384, 'PF'],
     [32768, '4K'],
     [65536, '5K'],
@@ -43,9 +44,78 @@
     [524288, '8K'],
     [1048576, 'FI'],
     [2097152, 'RD'],
+    [4194304, 'CN'],
+    [16777216, '9K'],
+    [67108864, '1K'],
+    [134217728, '3K'],
+    [268435456, '2K'],
     [536870912, 'SV2'],
     [1073741824, 'MR'],
   ];
+
+  // Official osu! Mod Badges (Local ./Asset/Mod/mod-icon.svg + mod-*.svg)
+  const MOD_BADGE_META = {
+    // Reduction (Green #88b300)
+    EZ: { file: 'mod-easy.svg', color: '#88b300', name: 'Easy' },
+    NF: { file: 'mod-no-fail.svg', color: '#88b300', name: 'No Fail' },
+    HT: { file: 'mod-half-time.svg', color: '#88b300', name: 'Half Time' },
+    // Difficulty Increase (Red #ff6666 / Orange #ffaa00)
+    HR: { file: 'mod-hard-rock.svg', color: '#ff6666', name: 'Hard Rock' },
+    SD: { file: 'mod-sudden-death.svg', color: '#ff6666', name: 'Sudden Death' },
+    PF: { file: 'mod-perfect.svg', color: '#ff6666', name: 'Perfect' },
+    FL: { file: 'mod-flashlight.svg', color: '#ff6666', name: 'Flashlight' },
+    DT: { file: 'mod-double-time.svg', color: '#ffaa00', name: 'Double Time' },
+    NC: { file: 'mod-nightcore.svg', color: '#ffaa00', name: 'Nightcore' },
+    HD: { file: 'mod-hidden.svg', color: '#ffaa00', name: 'Hidden' },
+    FI: { file: 'mod-fade-in.svg', color: '#ffaa00', name: 'Fade-In' },
+    // Conversion (Purple #aa88ff)
+    MR: { file: 'mod-mirror.svg', color: '#aa88ff', name: 'Mirror' },
+    RD: { file: 'mod-random.svg', color: '#aa88ff', name: 'Random' },
+    '1K': { file: 'mod-one-key.svg', color: '#aa88ff', name: '1 Key' },
+    '2K': { file: 'mod-two-keys.svg', color: '#aa88ff', name: '2 Keys' },
+    '3K': { file: 'mod-three-keys.svg', color: '#aa88ff', name: '3 Keys' },
+    '4K': { file: 'mod-four-keys.svg', color: '#aa88ff', name: '4 Keys' },
+    '5K': { file: 'mod-five-keys.svg', color: '#aa88ff', name: '5 Keys' },
+    '6K': { file: 'mod-six-keys.svg', color: '#aa88ff', name: '6 Keys' },
+    '7K': { file: 'mod-seven-keys.svg', color: '#aa88ff', name: '7 Keys' },
+    '8K': { file: 'mod-eight-keys.svg', color: '#aa88ff', name: '8 Keys' },
+    '9K': { file: 'mod-nine-keys.svg', color: '#aa88ff', name: '9 Keys' },
+    '10K': { file: 'mod-ten-keys.svg', color: '#aa88ff', name: '10 Keys' },
+    // System / Other (Blue #66ccff)
+    SV2: { file: 'mod-score-v2.svg', color: '#66ccff', name: 'ScoreV2' },
+    V2: { file: 'mod-score-v2.svg', color: '#66ccff', name: 'ScoreV2' },
+    AT: { file: 'mod-autoplay.svg', color: '#66ccff', name: 'Autoplay' },
+    CN: { file: 'mod-cinema.svg', color: '#66ccff', name: 'Cinema' },
+    NM: { file: 'mod-no-mod.svg', color: '#66ccff', name: 'No Mod' },
+    NoMod: { file: 'mod-no-mod.svg', color: '#66ccff', name: 'No Mod' },
+  };
+
+  // Official osu! Web Star Rating Difficulty Spectrum (Linear RGB Interpolation)
+  const SR_COLOR_STOPS = [
+    [0.1, [0x42, 0x90, 0xfb]],
+    [1.25, [0x4f, 0xc0, 0xff]],
+    [2.0, [0x4f, 0xff, 0xd5]],
+    [2.5, [0x7c, 0xff, 0x4f]],
+    [3.3, [0xf6, 0xf0, 0x5c]],
+    [4.2, [0xff, 0x80, 0x68]],
+    [4.9, [0xff, 0x4e, 0x6f]],
+    [5.8, [0xc6, 0x45, 0xb8]],
+    [6.5, [0x65, 0x63, 0xde]],
+    [7.7, [0x18, 0x15, 0x8e]],
+    [9.0, [0x00, 0x00, 0x00]],
+  ];
+
+  // Official osu! Rank Icons (Local ./Asset/Rank/)
+  const RANK_ICON_PATHS = {
+    D: './Asset/Rank/ranking-D-small@2x.png',
+    C: './Asset/Rank/ranking-C-small@2x.png',
+    B: './Asset/Rank/ranking-B-small@2x.png',
+    A: './Asset/Rank/ranking-A-small@2x.png',
+    S: './Asset/Rank/ranking-S-small@2x.png',
+    SH: './Asset/Rank/ranking-SH-small@2x.png',
+    X: './Asset/Rank/ranking-X-small@2x.png',
+    XH: './Asset/Rank/ranking-XH-small@2x.png',
+  };
 
   const KEY_MOD_MAP = [
     [32768, 4],
@@ -115,6 +185,10 @@
   let focusIdleTimerId = null;
   let focusKeyTiles = []; // cached DOM refs [{ tile, countEl }]
   let lastCurrentlyPressed = null;
+  let lastFocusRankKey = '';
+
+  // Visual Mod Simulation (HD / FI / FL) — defaults to Off for unobstructed analysis
+  let visualModEnabled = false;
 
   // Miss & Dropped LN Jump-List + Hit Error Scatter Plot state
   let jumpListFilter = 'all'; // 'all' | 'miss' | 'dropped'
@@ -163,8 +237,10 @@
     oskName: document.getElementById('replayOskName'),
     clearOskBtn: document.getElementById('replayClearOskBtn'),
     toggleInputBtn: document.getElementById('replayToggleInputBtn'),
+    visualModBtn: document.getElementById('replayVisualModBtn'),
     focusBtn: document.getElementById('replayFocusBtn'),
     canvasFocusBtn: document.getElementById('replayCanvasFocusBtn'),
+    playPulse: document.getElementById('replayPlayPulse'),
     livePpInline: document.getElementById('replayLivePpInline'),
     keyOverrideWrap: document.getElementById('replayKeyOverrideWrap'),
     keyOverrideGroup: document.getElementById('replayKeyOverrideGroup'),
@@ -332,6 +408,7 @@
     focusSrBadge: document.getElementById('focusSrBadge'),
     focusMapTitle: document.getElementById('focusMapTitle'),
     focusMapDiff: document.getElementById('focusMapDiff'),
+    focusLiveRank: document.getElementById('focusLiveRank'),
     focusLiveAcc: document.getElementById('focusLiveAcc'),
     focusTimeProgress: document.getElementById('focusTimeProgress'),
     focusExitTopBtn: document.getElementById('focusExitTopBtn'),
@@ -383,6 +460,8 @@
     focusAudioOffsetSlider: document.getElementById('focusAudioOffsetSlider'),
     focusAudioOffsetVal: document.getElementById('focusAudioOffsetVal'),
     focusAudioOffsetResetBtn: document.getElementById('focusAudioOffsetResetBtn'),
+    focusVisualModRow: document.getElementById('focusVisualModRow'),
+    focusVisualModBtn: document.getElementById('focusVisualModBtn'),
     focusExitBtn: document.getElementById('focusExitBtn'),
   };
 
@@ -716,9 +795,251 @@
     const cleaned = names.filter((m) => {
       if (m === 'DT' && names.includes('NC')) return false;
       if (m === 'SD' && names.includes('PF')) return false;
+      if (m === 'AT' && names.includes('CN')) return false;
       return true;
     });
     return cleaned.length ? cleaned : ['NoMod'];
+  }
+
+  /* ========================================================================
+     Official osu! Mod Badges, Rank Icons, Star Rating Spectrum & Mod Physics
+     ======================================================================== */
+  function getModHitWindowScale(osr) {
+    if (!osr) return 1.0;
+    if (osr.isHr) return 1 / 1.4;
+    if (osr.isEz) return 1.4;
+    return 1.0;
+  }
+
+  function computeManiaHitWindows(od, modScale = 1.0) {
+    const safeOd = Math.max(0, Math.min(10, Number.isFinite(od) ? od : 8));
+    return {
+      max: 16 * modScale,
+      j300: (64 - 3 * safeOd + 0.5) * modScale,
+      j200: (97 - 3 * safeOd + 0.5) * modScale,
+      j100: (127 - 3 * safeOd + 0.5) * modScale,
+      j50: (151 - 3 * safeOd + 0.5) * modScale,
+    };
+  }
+
+  function applyAudioPitchSetting(audioEl) {
+    if (!audioEl) return;
+    // Nightcore (NC) disables pitch preservation so pitch shifts up naturally with 1.5x speed; DT keeps pitch preserved
+    const preserve = !(parsedOsr && parsedOsr.isNc);
+    if ('preservesPitch' in audioEl) audioEl.preservesPitch = preserve;
+    if ('mozPreservesPitch' in audioEl) audioEl.mozPreservesPitch = preserve;
+    if ('webkitPreservesPitch' in audioEl) audioEl.webkitPreservesPitch = preserve;
+  }
+
+  function getStarRatingStyle(stars) {
+    const sr = Number.isFinite(stars) ? Math.max(0, stars) : 0;
+    let rgb = SR_COLOR_STOPS[0][1];
+
+    if (sr >= SR_COLOR_STOPS[SR_COLOR_STOPS.length - 1][0]) {
+      rgb = SR_COLOR_STOPS[SR_COLOR_STOPS.length - 1][1];
+    } else if (sr > SR_COLOR_STOPS[0][0]) {
+      for (let i = 0; i < SR_COLOR_STOPS.length - 1; i++) {
+        const [s0, c0] = SR_COLOR_STOPS[i];
+        const [s1, c1] = SR_COLOR_STOPS[i + 1];
+        if (sr >= s0 && sr <= s1) {
+          const t = (sr - s0) / (s1 - s0);
+          rgb = [
+            Math.round(c0[0] + (c1[0] - c0[0]) * t),
+            Math.round(c0[1] + (c1[1] - c0[1]) * t),
+            Math.round(c0[2] + (c1[2] - c0[2]) * t),
+          ];
+          break;
+        }
+      }
+    }
+
+    const bg = `rgb(${rgb[0]}, ${rgb[1]}, ${rgb[2]})`;
+    const color = sr < 6.5 ? '#1a1d21' : '#ffd966';
+    return { bg, color };
+  }
+
+  function applyStarRatingBadge(badgeEl, stars) {
+    if (!badgeEl) return;
+    if (!Number.isFinite(stars)) {
+      badgeEl.classList.add('hidden');
+      return;
+    }
+    const { bg, color } = getStarRatingStyle(stars);
+    badgeEl.textContent = `★ ${stars.toFixed(2)}`;
+    badgeEl.style.backgroundColor = bg;
+    badgeEl.style.color = color;
+    badgeEl.classList.remove('hidden');
+  }
+
+  function renderModBadgesHtml(modList) {
+    const list = Array.isArray(modList) && modList.length ? modList : ['NoMod'];
+    return list
+      .map((rawCode) => {
+        const meta = MOD_BADGE_META[rawCode];
+        if (meta && meta.file) {
+          const shortCode = rawCode === 'NoMod' ? 'NM' : rawCode;
+          return `<span class="osu-mod-badge" style="--mod-bg:${meta.color}" title="${escapeHtml(
+            meta.name
+          )} (${escapeHtml(shortCode)})" aria-label="${escapeHtml(
+            meta.name
+          )}"><span class="osu-mod-shape" aria-hidden="true"></span><span class="osu-mod-glyph" style="--mod-icon-url:url('./Asset/Mod/${
+            meta.file
+          }')" aria-hidden="true"></span><span class="osu-mod-sr-text">${escapeHtml(
+            shortCode
+          )}</span></span>`;
+        }
+        return `<span class="osu-mod-fallback" style="--mod-bg:#66ccff" title="${escapeHtml(
+          rawCode
+        )}">${escapeHtml(rawCode)}</span>`;
+      })
+      .join('');
+  }
+
+  function resolveRankKey(grade, isSilver) {
+    if (grade === 'SS') return isSilver ? 'XH' : 'X';
+    if (grade === 'S') return isSilver ? 'SH' : 'S';
+    if (grade === 'A' || grade === 'B' || grade === 'C' || grade === 'D') return grade;
+    return 'D';
+  }
+
+  function renderRankBadge(containerEl, grade, isSilver) {
+    if (!containerEl) return;
+    const key = resolveRankKey(grade, isSilver);
+    const src = RANK_ICON_PATHS[key];
+    const displayLabel =
+      key === 'XH' ? 'Silver SS' : key === 'X' ? 'SS' : key === 'SH' ? 'Silver S' : key;
+
+    containerEl.dataset.grade = grade;
+    containerEl.dataset.rankKey = key;
+
+    if (!src) {
+      containerEl.classList.remove('has-rank-img');
+      containerEl.textContent = grade;
+      return;
+    }
+
+    containerEl.classList.add('has-rank-img');
+    containerEl.innerHTML = '';
+    const img = document.createElement('img');
+    img.className = 'rank-icon-img';
+    img.src = src;
+    img.alt = `Rank ${displayLabel}`;
+    img.title = `Rank ${displayLabel}`;
+    img.onerror = () => {
+      containerEl.classList.remove('has-rank-img');
+      containerEl.textContent = grade;
+    };
+    containerEl.appendChild(img);
+  }
+
+  function syncVisualModToggleUi() {
+    const hasVis = Boolean(parsedOsr && parsedOsr.hasVisualMod);
+    const modTag = hasVis ? ` (${parsedOsr.visualModLabels.join('+')})` : '';
+    const stateText = visualModEnabled ? 'On' : 'Off';
+
+    if (el.visualModBtn) {
+      el.visualModBtn.classList.toggle('hidden', !hasVis);
+      el.visualModBtn.classList.toggle('active', visualModEnabled);
+      el.visualModBtn.setAttribute('aria-pressed', String(visualModEnabled));
+      el.visualModBtn.textContent = `Visual Mod${modTag}: ${stateText}`;
+    }
+
+    if (el.focusVisualModRow) {
+      el.focusVisualModRow.classList.toggle('hidden', !hasVis);
+    }
+    if (el.focusVisualModBtn) {
+      el.focusVisualModBtn.classList.toggle('active', visualModEnabled);
+      el.focusVisualModBtn.setAttribute('aria-pressed', String(visualModEnabled));
+      el.focusVisualModBtn.textContent = stateText;
+    }
+  }
+
+  function triggerPlayPausePulse(action) {
+    if (!el.playPulse || !el.canvas || !el.canvas.parentElement) return;
+    const host = el.canvas.parentElement;
+    if (el.playPulse.parentElement !== host) {
+      host.appendChild(el.playPulse);
+    }
+    el.playPulse.dataset.action = action;
+    el.playPulse.classList.remove('animate');
+    void el.playPulse.offsetWidth;
+    el.playPulse.classList.add('animate');
+  }
+
+  function drawVisualModMasks(ctx, startX, totalW, height, judgmentY, isDown) {
+    if (!visualModEnabled || !parsedOsr || !parsedOsr.hasVisualMod) return;
+
+    const maskX = startX - 4;
+    const maskW = totalW + 8;
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(maskX, 0, maskW, height);
+    ctx.clip();
+
+    // Travel span from incoming screen edge to judgment line
+    const travelH = Math.max(80, isDown ? judgmentY : height - judgmentY);
+
+    // HD (Hidden): Fades to black near the judgment line
+    if (parsedOsr.isHd) {
+      const grad = isDown
+        ? ctx.createLinearGradient(0, judgmentY - travelH * 0.52, 0, judgmentY + 24)
+        : ctx.createLinearGradient(0, judgmentY + travelH * 0.52, 0, judgmentY - 24);
+      grad.addColorStop(0, 'rgba(0, 0, 0, 0)');
+      grad.addColorStop(0.42, 'rgba(0, 0, 0, 0.94)');
+      grad.addColorStop(1, 'rgba(0, 0, 0, 1)');
+      ctx.fillStyle = grad;
+      if (isDown) {
+        ctx.fillRect(maskX, Math.max(0, judgmentY - travelH * 0.52), maskW, height);
+      } else {
+        ctx.fillRect(maskX, 0, maskW, Math.min(height, judgmentY + travelH * 0.52));
+      }
+    }
+
+    // FI (Fade-In): Fades in from black at the incoming edge
+    if (parsedOsr.isFi) {
+      const grad = isDown
+        ? ctx.createLinearGradient(0, 0, 0, travelH * 0.56)
+        : ctx.createLinearGradient(0, height, 0, height - travelH * 0.56);
+      grad.addColorStop(0, 'rgba(0, 0, 0, 1)');
+      grad.addColorStop(0.55, 'rgba(0, 0, 0, 0.92)');
+      grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      ctx.fillStyle = grad;
+      if (isDown) {
+        ctx.fillRect(maskX, 0, maskW, travelH * 0.56);
+      } else {
+        ctx.fillRect(maskX, Math.max(0, height - travelH * 0.56), maskW, travelH * 0.56);
+      }
+    }
+
+    // FL (Flashlight): Covers both top & bottom, leaving a narrow visible window in the middle
+    if (parsedOsr.isFl) {
+      const centerY = isDown ? judgmentY * 0.52 : judgmentY + (height - judgmentY) * 0.48;
+      const halfOpen = Math.max(44, travelH * 0.16);
+      const fadeSpan = Math.max(32, travelH * 0.14);
+
+      const topFadeEnd = centerY - halfOpen;
+      const topFadeStart = Math.max(0, topFadeEnd - fadeSpan);
+      const topGrad = ctx.createLinearGradient(0, topFadeStart, 0, topFadeEnd);
+      topGrad.addColorStop(0, 'rgba(0, 0, 0, 0.99)');
+      topGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.99)';
+      if (topFadeStart > 0) ctx.fillRect(maskX, 0, maskW, topFadeStart);
+      ctx.fillStyle = topGrad;
+      ctx.fillRect(maskX, topFadeStart, maskW, Math.max(0, topFadeEnd - topFadeStart));
+
+      const botFadeStart = centerY + halfOpen;
+      const botFadeEnd = Math.min(height, botFadeStart + fadeSpan);
+      const botGrad = ctx.createLinearGradient(0, botFadeStart, 0, botFadeEnd);
+      botGrad.addColorStop(0, 'rgba(0, 0, 0, 0)');
+      botGrad.addColorStop(1, 'rgba(0, 0, 0, 0.99)');
+      ctx.fillStyle = botGrad;
+      ctx.fillRect(maskX, botFadeStart, maskW, Math.max(0, botFadeEnd - botFadeStart));
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.99)';
+      if (botFadeEnd < height) ctx.fillRect(maskX, botFadeEnd, maskW, height - botFadeEnd);
+    }
+
+    ctx.restore();
   }
 
   function detectKeyCountFromMods(modsMask) {
@@ -785,6 +1106,19 @@
     const bitKeys = highestBit >= 0 ? Math.min(8, Math.max(4, highestBit + 1)) : 4;
     const rawKeyCount = modKeys || bitKeys;
 
+    const isNc = (mods & 512) !== 0;
+    const isDt = (mods & 64) !== 0 || isNc;
+    const isHt = (mods & 256) !== 0;
+    const isHr = (mods & 16) !== 0;
+    const isEz = (mods & 2) !== 0;
+    const isHd = (mods & 8) !== 0;
+    const isFi = (mods & 1048576) !== 0;
+    const isFl = (mods & 1024) !== 0;
+    const visualModLabels = [];
+    if (isHd) visualModLabels.push('HD');
+    if (isFi) visualModLabels.push('FI');
+    if (isFl) visualModLabels.push('FL');
+
     return {
       fileName: file.name,
       gameMode,
@@ -805,8 +1139,17 @@
       replayDate,
       modList: decodeMods(mods),
       isMirror: (mods & 1073741824) !== 0,
-      isDt: (mods & 64) !== 0 || (mods & 512) !== 0,
-      isHt: (mods & 256) !== 0,
+      isNc,
+      isDt,
+      isHt,
+      isHr,
+      isEz,
+      isHd,
+      isFi,
+      isFl,
+      hasVisualMod: visualModLabels.length > 0,
+      hasSilverRankMod: isHd || isFi || isFl,
+      visualModLabels,
       frames,
       rawKeyCount,
     };
@@ -1459,7 +1802,7 @@
           const audio = new Audio();
           audio.src = audioObjectUrl;
           audio.preload = 'auto';
-          if ('preservesPitch' in audio) audio.preservesPitch = true;
+          applyAudioPitchSetting(audio);
           audio.volume = prefs.audioVolume / 100;
           audio.muted = prefs.audioMuted;
           replayAudio = audio;
@@ -1907,10 +2250,11 @@
     }
 
     const mapOd = parsedOsu && Number.isFinite(parsedOsu.od) ? parsedOsu.od : 8;
+    const modScale = getModHitWindowScale(parsedOsr);
     const liveData =
-      notes && notes.length > 0 ? buildLiveTimeline(notes, mapOd, timeRate) : null;
+      notes && notes.length > 0 ? buildLiveTimeline(notes, mapOd, timeRate, modScale) : null;
     const missJumpData =
-      notes && notes.length > 0 ? buildMissJumpData(notes, mapOd, timeRate) : null;
+      notes && notes.length > 0 ? buildMissJumpData(notes, mapOd, timeRate, modScale) : null;
 
     return {
       keyCount: activeKeyCount,
@@ -1966,15 +2310,8 @@
   /* ========================================================================
      Live Timeline Builder (Prefix-Sum Judgments, Combo, Accuracy & Hit Errors)
      ======================================================================== */
-  function buildLiveTimeline(notes, mapOd, timeRate) {
-    const od = Math.max(0, Math.min(10, mapOd));
-    const windows = {
-      max: 16,
-      j300: 64 - 3 * od + 0.5,
-      j200: 97 - 3 * od + 0.5,
-      j100: 127 - 3 * od + 0.5,
-      j50: 151 - 3 * od + 0.5,
-    };
+  function buildLiveTimeline(notes, mapOd, timeRate, modScale = 1.0) {
+    const windows = computeManiaHitWindows(mapOd, modScale);
 
     const rawEvents = [];
     const hitErrors = [];
@@ -2122,15 +2459,8 @@
     return clusters;
   }
 
-  function buildMissJumpData(notes, mapOd, timeRate) {
-    const od = Math.max(0, Math.min(10, mapOd));
-    const windows = {
-      max: 16,
-      j300: 64 - 3 * od + 0.5,
-      j200: 97 - 3 * od + 0.5,
-      j100: 127 - 3 * od + 0.5,
-      j50: 151 - 3 * od + 0.5,
-    };
+  function buildMissJumpData(notes, mapOd, timeRate, modScale = 1.0) {
+    const windows = computeManiaHitWindows(mapOd, modScale);
 
     const rawEvents = [];
     let rawMissCount = 0;
@@ -2291,6 +2621,8 @@
     // Show non-intrusive loading indicator while WASM initializes
     if (el.srBadge) {
       el.srBadge.textContent = '★ ...';
+      el.srBadge.style.backgroundColor = '#46393f';
+      el.srBadge.style.color = '#c7b8bf';
       el.srBadge.classList.remove('hidden');
     }
 
@@ -2310,16 +2642,27 @@
         return;
       }
 
-      let safeMods = sanitizeModsForRosu(parsedOsr);
+      // Pass full .osr mods bitmask to rosu-pp-js first; fall back cleanly if any exotic bit is rejected
+      let safeMods = parsedOsr.mods >>> 0;
       if (map.mode !== rosu.GameMode.Mania) {
-        map.convert(rosu.GameMode.Mania, safeMods);
+        try {
+          map.convert(rosu.GameMode.Mania, safeMods);
+        } catch {
+          safeMods = sanitizeModsForRosu(parsedOsr);
+          map.convert(rosu.GameMode.Mania, safeMods);
+        }
       }
 
       try {
         diffCalc = new rosu.Difficulty({ mods: safeMods, lazer: false });
       } catch {
-        safeMods = parsedOsr.isDt ? 64 : parsedOsr.isHt ? 256 : 0;
-        diffCalc = new rosu.Difficulty({ mods: safeMods, lazer: false });
+        try {
+          safeMods = sanitizeModsForRosu(parsedOsr);
+          diffCalc = new rosu.Difficulty({ mods: safeMods, lazer: false });
+        } catch {
+          safeMods = parsedOsr.isDt ? 64 : parsedOsr.isHt ? 256 : 0;
+          diffCalc = new rosu.Difficulty({ mods: safeMods, lazer: false });
+        }
       }
 
       const fullDiff = diffCalc.calculate(map);
@@ -2398,16 +2741,9 @@
         fullDiff,
       };
 
-      // Update Hero Banner & Focus SR badge
-      const srText = `★ ${starRating.toFixed(2)}`;
-      if (el.srBadge) {
-        el.srBadge.textContent = srText;
-        el.srBadge.classList.remove('hidden');
-      }
-      if (el.focusSrBadge) {
-        el.focusSrBadge.textContent = srText;
-        el.focusSrBadge.classList.remove('hidden');
-      }
+      // Update Hero Banner & Focus SR solid dynamic pill badge
+      applyStarRatingBadge(el.srBadge, starRating);
+      applyStarRatingBadge(el.focusSrBadge, starRating);
 
       // Update Score Summary Card PP block
       if (el.ppBlock && el.statPp && el.statIfFcPp) {
@@ -2788,6 +3124,21 @@
 
     if (js) {
       if (el.focusLiveAcc) el.focusLiveAcc.textContent = `${js.accuracy.toFixed(2)}%`;
+      if (el.focusLiveRank) {
+        let liveGrade = 'D';
+        if (js.passed === 0 || (js.n200 === 0 && js.n100 === 0 && js.n50 === 0 && js.nMiss === 0)) {
+          liveGrade = 'SS';
+        } else if (js.accuracy >= 95) liveGrade = 'S';
+        else if (js.accuracy >= 90) liveGrade = 'A';
+        else if (js.accuracy >= 80) liveGrade = 'B';
+        else if (js.accuracy >= 70) liveGrade = 'C';
+        const isSilver = Boolean(parsedOsr && parsedOsr.hasSilverRankMod);
+        const rk = resolveRankKey(liveGrade, isSilver);
+        if (rk !== lastFocusRankKey) {
+          lastFocusRankKey = rk;
+          renderRankBadge(el.focusLiveRank, liveGrade, isSilver);
+        }
+      }
       if (el.focusLiveCombo) el.focusLiveCombo.textContent = `${js.combo.toLocaleString()}x`;
       if (el.focusMaxCombo) el.focusMaxCombo.textContent = `Max ${js.maxCombo.toLocaleString()}x`;
       if (el.focusJudgeMax) el.focusJudgeMax.textContent = js.nMax.toLocaleString();
@@ -2799,6 +3150,14 @@
     } else {
       const s = parsedOsr ? computeManiaScoreSummary(parsedOsr) : null;
       if (el.focusLiveAcc) el.focusLiveAcc.textContent = s ? `${s.accuracy.toFixed(2)}%` : '—';
+      if (el.focusLiveRank && s) {
+        const isSilver = Boolean(parsedOsr && parsedOsr.hasSilverRankMod);
+        const rk = resolveRankKey(s.grade, isSilver);
+        if (rk !== lastFocusRankKey) {
+          lastFocusRankKey = rk;
+          renderRankBadge(el.focusLiveRank, s.grade, isSilver);
+        }
+      }
       if (el.focusLiveCombo) el.focusLiveCombo.textContent = '—';
       if (el.focusMaxCombo) {
         el.focusMaxCombo.textContent = parsedOsr ? `Max ${parsedOsr.maxCombo.toLocaleString()}x` : 'Max —';
@@ -2891,7 +3250,7 @@
   function syncFocusHeaderMeta() {
     if (!parsedOsr || !analysis) return;
     if (el.focusKeysBadge) el.focusKeysBadge.textContent = `${analysis.keyCount}K`;
-    if (el.focusModsBadge) el.focusModsBadge.textContent = parsedOsr.modList.join('');
+    if (el.focusModsBadge) el.focusModsBadge.innerHTML = renderModBadgesHtml(parsedOsr.modList);
     if (el.focusMapTitle) {
       el.focusMapTitle.textContent = parsedOsu
         ? parsedOsu.title || parsedOsr.playerName
@@ -2902,8 +3261,7 @@
     }
     if (el.focusSrBadge) {
       if (rosuContext && Number.isFinite(rosuContext.starRating)) {
-        el.focusSrBadge.textContent = `★ ${rosuContext.starRating.toFixed(2)}`;
-        el.focusSrBadge.classList.remove('hidden');
+        applyStarRatingBadge(el.focusSrBadge, rosuContext.starRating);
       } else {
         el.focusSrBadge.classList.add('hidden');
       }
@@ -2917,8 +3275,10 @@
     document.body.classList.add('focus-mode-active');
     el.focusOverlay.classList.remove('hidden');
 
-    // Seamlessly move the single Replay Canvas into the full-height Focus center host
+    // Seamlessly move the single Replay Canvas & Play/Pause pulse into the full-height Focus center host
     el.focusCanvasHost.appendChild(el.canvas);
+    if (el.playPulse) el.focusCanvasHost.appendChild(el.playPulse);
+    lastFocusRankKey = '';
 
     syncFocusBgAndDim();
     syncFocusHeaderMeta();
@@ -2926,6 +3286,7 @@
     syncScrubberUi();
     syncAudioControlsUi();
     syncInputToggleUi();
+    syncVisualModToggleUi();
     syncPlayfieldSlidersUi();
     setFocusSettingsOpen(false);
 
@@ -2964,9 +3325,12 @@
     document.body.classList.remove('focus-mode-active');
     if (el.focusOverlay) el.focusOverlay.classList.add('hidden');
 
-    // Return Replay Canvas cleanly to normal viewer box
+    // Return Replay Canvas & Play/Pause pulse cleanly to normal viewer box
     if (el.canvasBox && el.canvas && el.canvas.parentElement !== el.canvasBox) {
       el.canvasBox.appendChild(el.canvas);
+    }
+    if (el.canvasBox && el.playPulse && el.playPulse.parentElement !== el.canvasBox) {
+      el.canvasBox.appendChild(el.playPulse);
     }
 
     if (document.fullscreenElement === el.focusOverlay && document.exitFullscreen) {
@@ -3524,6 +3888,9 @@
       }
     }
 
+    // 3.5. Optional Visual Mod Gradient Mask (HD / FI / FL) — above notes, below Player Input Overlay
+    drawVisualModMasks(ctx, startX, totalW, height, judgmentY, isDown);
+
     // 4. Layer 2: Actual Player Input (.osr) — Extra-Slim Neon Ribbon (Toggleable)
     if (prefs.showInputs) {
       const inputStartIdx = Math.max(
@@ -3699,6 +4066,7 @@
   function syncAudioToPlayback(shouldPlay) {
     if (!replayAudio) return;
     const rate = getEffectiveRate();
+    applyAudioPitchSetting(replayAudio);
     try {
       replayAudio.playbackRate = rate;
     } catch {
@@ -3754,10 +4122,15 @@
     updateLiveTelemetry(true);
   }
 
-  function togglePlayback() {
+  function togglePlayback(showPulse = false) {
     if (!analysis) return;
-    if (isPlaying) pausePlayback();
-    else startPlayback();
+    if (isPlaying) {
+      pausePlayback();
+      if (showPulse) triggerPlayPausePulse('pause');
+    } else {
+      startPlayback();
+      if (showPulse) triggerPlayPausePulse('play');
+    }
   }
 
   function playbackTick(now) {
@@ -3941,6 +4314,8 @@
     });
     syncOskUi();
     syncInputToggleUi();
+    syncVisualModToggleUi();
+    applyAudioPitchSetting(replayAudio);
 
     // If a custom .osk is loaded and keyCount changed (e.g. 4K -> 7K diff), re-map its [Mania] block
     if (oskContext && (!activeOskSkin || activeOskSkin.keyCount !== analysis.keyCount)) {
@@ -4101,14 +4476,14 @@
     el.repPlayerName.textContent = parsedOsr.playerName;
     el.repReplayDate.textContent = formatReplayDate(parsedOsr.replayDate);
 
-    el.gradeBadge.textContent = s.grade;
-    el.gradeBadge.dataset.grade = s.grade;
+    const isSilver = Boolean(parsedOsr && parsedOsr.hasSilverRankMod);
+    renderRankBadge(el.gradeBadge, s.grade, isSilver);
     el.statAccuracy.textContent = `${s.accuracy.toFixed(2)}%`;
     el.statMaRatio.textContent = s.maRatioStr;
 
     el.statScore.textContent = parsedOsr.score.toLocaleString();
     el.statCombo.textContent = `${parsedOsr.maxCombo.toLocaleString()}x`;
-    el.statMods.textContent = parsedOsr.modList.join('');
+    el.statMods.innerHTML = renderModBadgesHtml(parsedOsr.modList);
     el.statTotalNotes.textContent = s.totalNotes.toLocaleString();
 
     el.judgeMax.textContent = s.nMax.toLocaleString();
@@ -4145,7 +4520,7 @@
     if (!parsedOsr || !analysis) return;
 
     el.keysBadge.textContent = `${analysis.keyCount}K`;
-    el.modsBadge.textContent = parsedOsr.modList.join('');
+    el.modsBadge.innerHTML = renderModBadgesHtml(parsedOsr.modList);
 
     if (parsedOsu) {
       el.titleHeading.textContent = parsedOsu.title || parsedOsr.playerName;
@@ -4319,14 +4694,17 @@
       return ETTERNA_JUDGES[simMode];
     }
     const od = Math.max(0, Math.min(10, Math.round(simOd * 10) / 10));
-    // osu!mania ScoreV1 hit windows (wMAX = 16ms exact, other windows include +0.5ms stable rounding)
+    const modScale = getModHitWindowScale(parsedOsr);
+    const modTag =
+      parsedOsr && parsedOsr.isHr ? ' +HR (÷1.4)' : parsedOsr && parsedOsr.isEz ? ' +EZ (×1.4)' : '';
+    const w = computeManiaHitWindows(od, modScale);
     return {
-      label: `OD ${od.toFixed(1)}`,
-      max: 16,
-      j300: 64 - 3 * od + 0.5,
-      j200: 97 - 3 * od + 0.5,
-      j100: 127 - 3 * od + 0.5,
-      j50: 151 - 3 * od + 0.5,
+      label: `OD ${od.toFixed(1)}${modTag}`,
+      max: w.max,
+      j300: w.j300,
+      j200: w.j200,
+      j100: w.j100,
+      j50: w.j50,
     };
   }
 
@@ -4455,7 +4833,7 @@
       }
     }
 
-    el.odSimWindowDesc.textContent = `${windows.label} · MAX ±${windows.max}ms · 300 ±${windows.j300.toFixed(1)}ms · 200 ±${windows.j200.toFixed(1)}ms · LN ScoreV1 Combined`;
+    el.odSimWindowDesc.textContent = `${windows.label} · MAX ±${Number(windows.max.toFixed(1))}ms · 300 ±${windows.j300.toFixed(1)}ms · 200 ±${windows.j200.toFixed(1)}ms · LN ScoreV1 Combined`;
     if (el.odSimCompareMeta) {
       const origOdStr = parsedOsu && Number.isFinite(parsedOsu.od) ? formatOdHp(parsedOsu.od) : '—';
       el.odSimCompareMeta.textContent = `OD Asli Map: ${origOdStr} → Simulasi: ${windows.label}`;
@@ -4469,9 +4847,9 @@
       btn.classList.toggle('active', active);
     });
 
-    // Grade, Accuracy, Delta & MA Ratio
-    el.simGradeBadge.textContent = sim.grade;
-    el.simGradeBadge.dataset.grade = sim.grade;
+    // Grade (Official Rank Icon w/ Silver S/SS support), Accuracy, Delta & MA Ratio
+    const isSilver = Boolean(parsedOsr && parsedOsr.hasSilverRankMod);
+    renderRankBadge(el.simGradeBadge, sim.grade, isSilver);
     el.simAccuracyVal.textContent = `${sim.accuracy.toFixed(2)}%`;
 
     const deltaSign = delta > 0.005 ? '+' : '';
@@ -5062,6 +5440,8 @@
     try {
       parsedOsr = await parseOsrFile(file);
       manualKeyOverride = null;
+      visualModEnabled = false;
+      lastFocusRankKey = '';
       el.osrDropzone.classList.add('loaded');
       el.osrFileStatus.textContent = `✓ ${parsedOsr.fileName} (${parsedOsr.playerName} · ${parsedOsr.rawKeyCount}K)`;
 
@@ -5291,7 +5671,7 @@
     if (e.code === 'Space') {
       e.preventDefault();
       if (e.repeat) return;
-      togglePlayback();
+      togglePlayback(true);
       pokeFocusActivity();
     } else if (e.code === 'ArrowLeft') {
       e.preventDefault();
@@ -5385,6 +5765,41 @@
       el.focusToggleInputBtn.addEventListener('click', () => {
         el.focusToggleInputBtn.blur();
         toggleInputsOverlay();
+      });
+    }
+
+    // Visual Mod (HD / FI / FL) mid-replay toggle
+    const toggleVisualMod = () => {
+      if (!parsedOsr || !parsedOsr.hasVisualMod) return;
+      visualModEnabled = !visualModEnabled;
+      syncVisualModToggleUi();
+      drawReplayCanvas();
+    };
+
+    if (el.visualModBtn) {
+      el.visualModBtn.addEventListener('click', () => {
+        el.visualModBtn.blur();
+        toggleVisualMod();
+      });
+    }
+
+    if (el.focusVisualModBtn) {
+      el.focusVisualModBtn.addEventListener('click', () => {
+        el.focusVisualModBtn.blur();
+        toggleVisualMod();
+      });
+    }
+
+    // Click directly on Replay Canvas to Play / Pause with YouTube-style center animation
+    if (el.canvas) {
+      el.canvas.addEventListener('click', () => {
+        if (!analysis) return;
+        if (isFocusMode && isFocusSettingsOpen()) {
+          setFocusSettingsOpen(false);
+          return;
+        }
+        togglePlayback(true);
+        pokeFocusActivity();
       });
     }
 
@@ -5755,6 +6170,7 @@
         });
       }
       if (replayAudio) {
+        applyAudioPitchSetting(replayAudio);
         try {
           replayAudio.playbackRate = getEffectiveRate();
         } catch {

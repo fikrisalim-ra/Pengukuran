@@ -548,8 +548,8 @@
                 <div class="hero-left">
                   <div class="hero-top-tags mono">
                     <span id="replayKeysBadge" class="hero-tag tag-keys">4K</span>
-                    <span id="replayModsBadge" class="hero-tag tag-mods">NoMod</span>
                     <span id="replaySrBadge" class="hero-tag tag-sr hidden" title="Official osu!mania Star Rating (rosu-pp-js WASM)">★ 0.00</span>
+                    <span id="replayModsBadge" class="mod-badges-wrap" aria-label="Mods aktif">NoMod</span>
                     <span id="replayOsuBadge" class="hero-tag tag-source hidden">.osu</span>
                   </div>
 
@@ -628,6 +628,16 @@
                   title="Tampilkan atau sembunyikan overlay input (.osr)"
                 >
                   Input: On
+                </button>
+
+                <button
+                  id="replayVisualModBtn"
+                  class="ghost-btn hidden"
+                  type="button"
+                  aria-pressed="false"
+                  title="Aktifkan atau matikan simulasi efek visual mod HD / FI / FL (default Off agar analisis tetap jelas)"
+                >
+                  Visual Mod: Off
                 </button>
 
                 <button
@@ -772,6 +782,10 @@
             <div class="replay-stage-resizable">
               <div id="replayCanvasBox" class="replay-canvas-box">
                 <canvas id="replayCanvas" aria-label="Interactive osu!mania Replay Viewer"></canvas>
+                <div id="replayPlayPulse" class="canvas-play-pulse" aria-hidden="true">
+                  <svg class="pulse-ic-play" viewBox="0 0 24 24" fill="currentColor"><polygon points="7 4 20 12 7 20 7 4"></polygon></svg>
+                  <svg class="pulse-ic-pause" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4" width="4" height="16" rx="1"></rect><rect x="14" y="4" width="4" height="16" rx="1"></rect></svg>
+                </div>
                 <button
                   id="replayCanvasFocusBtn"
                   class="canvas-fullscreen-btn"
@@ -920,7 +934,7 @@
                     </div>
                     <div class="score-kv">
                       <span class="hud-label">Mods</span>
-                      <strong id="repStatMods" class="mono">NoMod</strong>
+                      <div id="repStatMods" class="mod-badges-wrap mod-badges-sm">NoMod</div>
                     </div>
                     <div class="score-kv">
                       <span class="hud-label">Total Notes</span>
@@ -1461,8 +1475,8 @@
         <div class="focus-map-meta">
           <div class="focus-map-tags mono">
             <span id="focusKeysBadge" class="hero-tag tag-keys">4K</span>
-            <span id="focusModsBadge" class="hero-tag tag-mods">NoMod</span>
             <span id="focusSrBadge" class="hero-tag tag-sr hidden">★ 0.00</span>
+            <span id="focusModsBadge" class="mod-badges-wrap mod-badges-sm" aria-label="Mods aktif">NoMod</span>
           </div>
           <div class="focus-map-titles">
             <strong id="focusMapTitle" class="focus-map-title">Replay</strong>
@@ -1471,7 +1485,10 @@
         </div>
 
         <div class="focus-top-center">
-          <span id="focusLiveAcc" class="focus-live-acc mono">100.00%</span>
+          <div class="focus-acc-rank-row">
+            <div id="focusLiveRank" class="grade-badge grade-badge-xs mono" data-grade="S">S</div>
+            <span id="focusLiveAcc" class="focus-live-acc mono">100.00%</span>
+          </div>
           <span id="focusTimeProgress" class="focus-time-progress mono">0:00 / 0:00</span>
         </div>
 
@@ -1735,6 +1752,18 @@
                     </div>
                   </div>
                   <input id="focusAudioOffsetSlider" type="range" min="-150" max="150" step="5" value="0" aria-label="Audio offset Focus Mode (-150ms sampai +150ms)" />
+                </div>
+
+                <div id="focusVisualModRow" class="fsp-row fsp-toggle-row hidden">
+                  <span>Visual Mod (HD/FI/FL)</span>
+                  <button
+                    id="focusVisualModBtn"
+                    class="ghost-btn ghost-btn-xs"
+                    type="button"
+                    aria-pressed="false"
+                  >
+                    Off
+                  </button>
                 </div>
               </div>
             </div>
