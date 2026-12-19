@@ -660,17 +660,24 @@
 
               <div class="replay-sliders-right">
                 <label class="trail-speed-control" for="replayScrollSpeedSlider">
-                  <span>Speed</span>
+                  <span class="speed-label-with-tip">
+                    Speed
+                    <span
+                      class="info-tip"
+                      tabindex="0"
+                      data-tip="Di osu!mania, Scroll Speed (1–40) dihitung berdasarkan waktu tempuh note (ms) dari ujung atas ke garis judgment, bukan pixel statis. Jadi kecepatannya otomatis menyesuaikan tinggi layar/canvas agar tetap terasa konsisten di mode normal maupun Fullscreen."
+                    >ⓘ</span>
+                  </span>
                   <input
                     id="replayScrollSpeedSlider"
                     type="range"
-                    min="250"
-                    max="1100"
-                    step="25"
-                    value="560"
-                    aria-label="Kecepatan scroll replay viewer"
+                    min="1"
+                    max="40"
+                    step="1"
+                    value="28"
+                    aria-label="Kecepatan scroll osu!mania (1 sampai 40)"
                   />
-                  <span id="replayScrollSpeedVal" class="mono">560</span>
+                  <span id="replayScrollSpeedVal" class="mono speed-val-osu">28 (~490ms)</span>
                 </label>
 
                 <label class="trail-speed-control" for="replayHitPosSlider" title="Posisi vertikal garis judgment (5%–45%)">
@@ -743,6 +750,20 @@
             <div class="replay-stage-resizable">
               <div id="replayCanvasBox" class="replay-canvas-box">
                 <canvas id="replayCanvas" aria-label="Interactive osu!mania Replay Viewer"></canvas>
+                <button
+                  id="replayCanvasFocusBtn"
+                  class="canvas-fullscreen-btn"
+                  type="button"
+                  title="Focus Mode (F)"
+                  aria-label="Masuk Focus Mode layar penuh (F)"
+                >
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <polyline points="15 3 21 3 21 9"></polyline>
+                    <polyline points="9 21 3 21 3 15"></polyline>
+                    <line x1="21" y1="3" x2="14" y2="10"></line>
+                    <line x1="3" y1="21" x2="10" y2="14"></line>
+                  </svg>
+                </button>
               </div>
               <div
                 id="replayResizeHandle"
@@ -1518,6 +1539,70 @@
               Input: On
             </button>
 
+            <!-- Focus Mode Quick Settings Popover -->
+            <div class="focus-settings-wrap">
+              <button
+                id="focusSettingsBtn"
+                class="ghost-btn focus-settings-btn"
+                type="button"
+                aria-expanded="false"
+                aria-controls="focusSettingsPopover"
+                title="Pengaturan cepat playfield (Speed, Col Width, Hit Pos, BG Dim)"
+              >
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <circle cx="12" cy="12" r="3"></circle>
+                  <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.01a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+                </svg>
+                <span>Pengaturan</span>
+              </button>
+
+              <div id="focusSettingsPopover" class="focus-settings-popover hidden" role="region" aria-label="Pengaturan cepat Focus Mode">
+                <div class="fsp-head">
+                  <span class="focus-card-label">Pengaturan Playfield</span>
+                  <span class="fsp-sync-tag mono">Auto-Save</span>
+                </div>
+
+                <label class="fsp-row" for="focusScrollSpeedSlider">
+                  <div class="fsp-row-top">
+                    <span class="speed-label-with-tip">
+                      Scroll Speed
+                      <span
+                        class="info-tip"
+                        tabindex="0"
+                        data-tip="Di osu!mania, Scroll Speed (1–40) dihitung berdasarkan waktu tempuh note (ms) dari ujung atas ke garis judgment, bukan pixel statis. Jadi kecepatannya otomatis menyesuaikan tinggi layar/canvas agar tetap terasa konsisten di mode normal maupun Fullscreen."
+                      >ⓘ</span>
+                    </span>
+                    <strong id="focusScrollSpeedVal" class="mono">28 (~490ms)</strong>
+                  </div>
+                  <input id="focusScrollSpeedSlider" type="range" min="1" max="40" step="1" value="28" aria-label="Scroll Speed osu!mania (1 sampai 40)" />
+                </label>
+
+                <label class="fsp-row" for="focusColWidthSlider">
+                  <div class="fsp-row-top">
+                    <span>Column Width</span>
+                    <strong id="focusColWidthVal" class="mono">68px</strong>
+                  </div>
+                  <input id="focusColWidthSlider" type="range" min="35" max="110" step="1" value="68" aria-label="Lebar kolom lane Focus Mode" />
+                </label>
+
+                <label class="fsp-row" for="focusHitPosSlider">
+                  <div class="fsp-row-top">
+                    <span>Hit Position</span>
+                    <strong id="focusHitPosVal" class="mono">14%</strong>
+                  </div>
+                  <input id="focusHitPosSlider" type="range" min="5" max="45" step="1" value="14" aria-label="Posisi garis judgment Focus Mode" />
+                </label>
+
+                <label class="fsp-row" for="focusBgDimSlider">
+                  <div class="fsp-row-top">
+                    <span>BG Dim</span>
+                    <strong id="focusBgDimVal" class="mono">80%</strong>
+                  </div>
+                  <input id="focusBgDimSlider" type="range" min="0" max="100" step="5" value="80" aria-label="Tingkat gelap background Focus Mode" />
+                </label>
+              </div>
+            </div>
+
             <button id="focusExitBtn" class="ghost-btn focus-exit-btn" type="button" title="Keluar Focus Mode (Esc / F)">
               <span>Keluar Focus</span>
               <kbd>F</kbd>
@@ -1595,6 +1680,10 @@
           <div class="glossary-item">
             <dt>MA Ratio (MAX : 300)</dt>
             <dd>Perbandingan jumlah Marvelous (MAX/300g) berbanding Perfect (300). Makin tinggi rasio ini, makin presisi akurasi timing-mu.</dd>
+          </div>
+          <div class="glossary-item">
+            <dt>Scroll Speed osu!mania (1–40)</dt>
+            <dd>Di osu!mania, <strong>Scroll Speed (1–40)</strong> dihitung berdasarkan waktu tempuh note (<code>13720 / speed</code> ms) dari ujung atas ke garis judgment, bukan pixel statis. Jadi kecepatannya otomatis menyesuaikan tinggi layar/canvas agar tetap terasa konsisten di mode normal maupun Fullscreen.</dd>
           </div>
           <div class="glossary-item">
             <dt>Hand Balance &amp; Avg Hold Time</dt>

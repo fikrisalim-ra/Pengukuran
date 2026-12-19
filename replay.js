@@ -10,6 +10,8 @@
   const MIN_LN_VISUAL_PX = 20;
   const MIN_CANVAS_HEIGHT = 260;
   const MAX_CANVAS_HEIGHT = 750;
+  const OSU_SCROLL_BASE_MS = 13720; // Official osu!mania travel time formula: 13720 / speed (ms)
+  const DEFAULT_OSU_SCROLL_SPEED = 28; // Speed 28 ≈ 490ms
   const LIVE_PP_THROTTLE_MS = 120;
   const FOCUS_IDLE_DIM_MS = 2400;
   const ROSU_MANIA_MOD_MASK =
@@ -155,6 +157,7 @@
     clearOskBtn: document.getElementById('replayClearOskBtn'),
     toggleInputBtn: document.getElementById('replayToggleInputBtn'),
     focusBtn: document.getElementById('replayFocusBtn'),
+    canvasFocusBtn: document.getElementById('replayCanvasFocusBtn'),
     livePpInline: document.getElementById('replayLivePpInline'),
     keyOverrideWrap: document.getElementById('replayKeyOverrideWrap'),
     keyOverrideGroup: document.getElementById('replayKeyOverrideGroup'),
@@ -337,6 +340,16 @@
     focusVolumeSlider: document.getElementById('focusVolumeSlider'),
     focusVolumeVal: document.getElementById('focusVolumeVal'),
     focusToggleInputBtn: document.getElementById('focusToggleInputBtn'),
+    focusSettingsBtn: document.getElementById('focusSettingsBtn'),
+    focusSettingsPopover: document.getElementById('focusSettingsPopover'),
+    focusScrollSpeedSlider: document.getElementById('focusScrollSpeedSlider'),
+    focusScrollSpeedVal: document.getElementById('focusScrollSpeedVal'),
+    focusColWidthSlider: document.getElementById('focusColWidthSlider'),
+    focusColWidthVal: document.getElementById('focusColWidthVal'),
+    focusHitPosSlider: document.getElementById('focusHitPosSlider'),
+    focusHitPosVal: document.getElementById('focusHitPosVal'),
+    focusBgDimSlider: document.getElementById('focusBgDimSlider'),
+    focusBgDimVal: document.getElementById('focusBgDimVal'),
     focusExitBtn: document.getElementById('focusExitBtn'),
   };
 
@@ -352,9 +365,9 @@
   function loadReplayPrefs() {
     const fallback = {
       scrollDir: 'down',
-      scrollSpeed: 560,
+      scrollSpeed: DEFAULT_OSU_SCROLL_SPEED, // osu!mania 1 - 40 scale (default 28 ≈ 490ms)
       hitPos: 14, // 5% - 45%
-      columnWidth: 68, // 40px - 100px
+      columnWidth: 68, // 35px - 110px
       skin: 'bar', // 'bar' | 'circle'
       showInputs: true,
       bgDim: 80,
@@ -368,9 +381,15 @@
         localStorage.getItem('pelab_pengukuran_replay_prefs_v1');
       if (!raw) return fallback;
       const p = JSON.parse(raw);
+      // Gracefully migrate legacy px/s values (> 40) to osu!mania default 28
+      const rawSpeed = Number(p.scrollSpeed);
+      const migratedSpeed =
+        Number.isFinite(rawSpeed) && rawSpeed >= 1 && rawSpeed <= 40
+          ? Math.round(rawSpeed)
+          : fallback.scrollSpeed;
       return {
         scrollDir: p.scrollDir === 'up' ? 'up' : 'down',
-        scrollSpeed: clampNum(p.scrollSpeed, 250, 1100, fallback.scrollSpeed),
+        scrollSpeed: migratedSpeed,
         hitPos: clampNum(p.hitPos, 5, 45, fallback.hitPos),
         columnWidth: clampNum(p.columnWidth, 35, 110, fallback.columnWidth),
         skin: p.skin === 'circle' ? 'circle' : 'bar',
@@ -383,6 +402,39 @@
     } catch {
       return fallback;
     }
+  }
+
+  function formatOsuSpeedLabel(speed) {
+    const s = clampNum(speed, 1, 40, DEFAULT_OSU_SCROLL_SPEED);
+    const ms = Math.round(OSU_SCROLL_BASE_MS / s);
+    return `${s} (~${ms}ms)`;
+  }
+
+  function syncPlayfieldSlidersUi() {
+    const speedVal = clampNum(prefs.scrollSpeed, 1, 40, DEFAULT_OSU_SCROLL_SPEED);
+    const speedText = formatOsuSpeedLabel(speedVal);
+    if (el.scrollSpeedSlider) el.scrollSpeedSlider.value = String(speedVal);
+    if (el.scrollSpeedVal) el.scrollSpeedVal.textContent = speedText;
+    if (el.focusScrollSpeedSlider) el.focusScrollSpeedSlider.value = String(speedVal);
+    if (el.focusScrollSpeedVal) el.focusScrollSpeedVal.textContent = speedText;
+
+    const hitText = `${prefs.hitPos}%`;
+    if (el.hitPosSlider) el.hitPosSlider.value = String(prefs.hitPos);
+    if (el.hitPosVal) el.hitPosVal.textContent = hitText;
+    if (el.focusHitPosSlider) el.focusHitPosSlider.value = String(prefs.hitPos);
+    if (el.focusHitPosVal) el.focusHitPosVal.textContent = hitText;
+
+    const colText = `${prefs.columnWidth}px`;
+    if (el.colWidthSlider) el.colWidthSlider.value = String(prefs.columnWidth);
+    if (el.colWidthVal) el.colWidthVal.textContent = colText;
+    if (el.focusColWidthSlider) el.focusColWidthSlider.value = String(prefs.columnWidth);
+    if (el.focusColWidthVal) el.focusColWidthVal.textContent = colText;
+
+    const dimText = `${prefs.bgDim}%`;
+    if (el.bgDimSlider) el.bgDimSlider.value = String(prefs.bgDim);
+    if (el.bgDimVal) el.bgDimVal.textContent = dimText;
+    if (el.focusBgDimSlider) el.focusBgDimSlider.value = String(prefs.bgDim);
+    if (el.focusBgDimVal) el.focusBgDimVal.textContent = dimText;
   }
 
   function saveReplayPrefs() {
@@ -1233,17 +1285,12 @@
     // Apply HitPosition & ColumnWidth from skin.ini when skin is loaded
     if (applyIniLayout && block) {
       if (block.hitPosition !== null) {
-        const convertedPct = clampNum(((480 - block.hitPosition) / 480) * 100, 5, 45, prefs.hitPos);
-        prefs.hitPos = convertedPct;
-        el.hitPosSlider.value = String(convertedPct);
-        el.hitPosVal.textContent = `${convertedPct}%`;
+        prefs.hitPos = clampNum(((480 - block.hitPosition) / 480) * 100, 5, 45, prefs.hitPos);
       }
       if (block.columnWidth !== null) {
-        const clampedCol = clampNum(block.columnWidth, 35, 110, prefs.columnWidth);
-        prefs.columnWidth = clampedCol;
-        el.colWidthSlider.value = String(clampedCol);
-        el.colWidthVal.textContent = `${clampedCol}px`;
+        prefs.columnWidth = clampNum(block.columnWidth, 35, 110, prefs.columnWidth);
       }
+      syncPlayfieldSlidersUi();
       saveReplayPrefs();
     }
 
@@ -2631,6 +2678,26 @@
     drawFocusHitErrorBar(playbackTimeMs);
   }
 
+  function isFocusSettingsOpen() {
+    return Boolean(el.focusSettingsPopover && !el.focusSettingsPopover.classList.contains('hidden'));
+  }
+
+  function setFocusSettingsOpen(open) {
+    if (!el.focusSettingsPopover || !el.focusSettingsBtn) return;
+    el.focusSettingsPopover.classList.toggle('hidden', !open);
+    el.focusSettingsBtn.setAttribute('aria-expanded', String(open));
+    if (el.focusControlBar) {
+      el.focusControlBar.classList.toggle('settings-open', open);
+      if (open) el.focusControlBar.classList.remove('idle-dim');
+    }
+    if (open) {
+      clearFocusIdleTimer();
+      syncPlayfieldSlidersUi();
+    } else {
+      pokeFocusActivity();
+    }
+  }
+
   function clearFocusIdleTimer() {
     if (focusIdleTimerId !== null) {
       clearTimeout(focusIdleTimerId);
@@ -2642,9 +2709,9 @@
     if (!isFocusMode || !el.focusControlBar) return;
     el.focusControlBar.classList.remove('idle-dim');
     clearFocusIdleTimer();
-    if (isPlaying) {
+    if (isPlaying && !isFocusSettingsOpen()) {
       focusIdleTimerId = setTimeout(() => {
-        if (isFocusMode && isPlaying && el.focusControlBar) {
+        if (isFocusMode && isPlaying && !isFocusSettingsOpen() && el.focusControlBar) {
           el.focusControlBar.classList.add('idle-dim');
         }
       }, FOCUS_IDLE_DIM_MS);
@@ -2689,6 +2756,8 @@
     syncScrubberUi();
     syncAudioControlsUi();
     syncInputToggleUi();
+    syncPlayfieldSlidersUi();
+    setFocusSettingsOpen(false);
 
     if (el.focusScrubber) {
       el.focusScrubber.min = String(Math.round(minTimeMs));
@@ -2717,6 +2786,7 @@
 
   function exitFocusMode() {
     if (!isFocusMode) return;
+    setFocusSettingsOpen(false);
     isFocusMode = false;
     clearFocusIdleTimer();
 
@@ -2944,9 +3014,8 @@
     const isCustom = Boolean(
       prefs.skin === 'custom' && activeOskSkin && activeOskSkin.keyCount === keyCount
     );
-    const scrollPx = prefs.scrollSpeed;
 
-    // Centered playfield columns driven by Column Width preference (40px–100px)
+    // Centered playfield columns driven by Column Width preference (35px–110px)
     const laneGap = 6;
     const maxFitLaneW = Math.floor((width - 28 - laneGap * (keyCount - 1)) / keyCount);
     const laneW = Math.max(24, Math.min(prefs.columnWidth, maxFitLaneW));
@@ -2960,15 +3029,22 @@
     const judgmentY = isDown
       ? Math.round(height * (1 - hitPosRatio))
       : Math.round(height * hitPosRatio);
+
+    // Official osu!mania Scroll Speed (1–40): height-adaptive travel time (13720 / speed ms)
+    const osuSpeed = Math.max(1, Math.min(40, Number(prefs.scrollSpeed) || DEFAULT_OSU_SCROLL_SPEED));
+    const scrollTimeMs = OSU_SCROLL_BASE_MS / osuSpeed;
+    const travelHeight = Math.max(120, isDown ? judgmentY : height - judgmentY);
+    const pxPerMs = travelHeight / scrollTimeMs;
+
     const timeToY = (targetMs) => {
-      const dtSec = (targetMs - playbackTimeMs) / 1000;
-      return isDown ? judgmentY - dtSec * scrollPx : judgmentY + dtSec * scrollPx;
+      const dtMs = targetMs - playbackTimeMs;
+      return isDown ? judgmentY - dtMs * pxPerMs : judgmentY + dtMs * pxPerMs;
     };
 
     const aheadPx = isDown ? judgmentY + 56 : height - judgmentY + 56;
     const behindPx = isDown ? height - judgmentY + 56 : judgmentY + 56;
-    const aheadMs = (aheadPx / scrollPx) * 1000 + 250;
-    const behindMs = (behindPx / scrollPx) * 1000 + 250;
+    const aheadMs = aheadPx / pxPerMs + 250;
+    const behindMs = behindPx / pxPerMs + 250;
     const windowMinMs = playbackTimeMs - behindMs;
     const windowMaxMs = playbackTimeMs + aheadMs;
 
@@ -3692,14 +3768,7 @@
     if (oskContext && (!activeOskSkin || activeOskSkin.keyCount !== analysis.keyCount)) {
       prepareOskSkinForKeyCount(analysis.keyCount, false);
     }
-    el.scrollSpeedSlider.value = String(prefs.scrollSpeed);
-    el.scrollSpeedVal.textContent = `${prefs.scrollSpeed}`;
-    el.hitPosSlider.value = String(prefs.hitPos);
-    el.hitPosVal.textContent = `${prefs.hitPos}%`;
-    el.colWidthSlider.value = String(prefs.columnWidth);
-    el.colWidthVal.textContent = `${prefs.columnWidth}px`;
-    el.bgDimSlider.value = String(prefs.bgDim);
-    el.bgDimVal.textContent = `${prefs.bgDim}%`;
+    syncPlayfieldSlidersUi();
     syncAudioControlsUi();
 
     // Render Score Summary, Pattern Density Breakdown & OD Simulator
@@ -4641,7 +4710,11 @@
 
     if (e.code === 'Escape' && isFocusMode) {
       e.preventDefault();
-      exitFocusMode();
+      if (isFocusSettingsOpen()) {
+        setFocusSettingsOpen(false);
+      } else {
+        exitFocusMode();
+      }
       return;
     }
 
@@ -4759,6 +4832,29 @@
       });
     }
 
+    if (el.canvasFocusBtn) {
+      el.canvasFocusBtn.addEventListener('click', () => {
+        el.canvasFocusBtn.blur();
+        enterFocusMode();
+      });
+    }
+
+    if (el.focusSettingsBtn) {
+      el.focusSettingsBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        el.focusSettingsBtn.blur();
+        setFocusSettingsOpen(!isFocusSettingsOpen());
+      });
+    }
+
+    if (el.focusOverlay) {
+      el.focusOverlay.addEventListener('click', (e) => {
+        if (isFocusSettingsOpen() && !e.target.closest('.focus-settings-wrap')) {
+          setFocusSettingsOpen(false);
+        }
+      });
+    }
+
     if (el.focusExitTopBtn) {
       el.focusExitTopBtn.addEventListener('click', () => {
         el.focusExitTopBtn.blur();
@@ -4792,29 +4888,60 @@
       renderAllReplayViews(false);
     });
 
-    el.scrollSpeedSlider.addEventListener('input', () => {
-      prefs.scrollSpeed = Number(el.scrollSpeedSlider.value);
-      el.scrollSpeedVal.textContent = `${prefs.scrollSpeed}`;
+    const handleScrollSpeedChange = (val) => {
+      prefs.scrollSpeed = clampNum(val, 1, 40, DEFAULT_OSU_SCROLL_SPEED);
+      syncPlayfieldSlidersUi();
       saveReplayPrefs();
       drawReplayCanvas();
-    });
+    };
+
+    const handleHitPosChange = (val) => {
+      prefs.hitPos = clampNum(val, 5, 45, 14);
+      syncPlayfieldSlidersUi();
+      saveReplayPrefs();
+      drawReplayCanvas();
+    };
+
+    const handleColWidthChange = (val) => {
+      prefs.columnWidth = clampNum(val, 35, 110, 68);
+      syncPlayfieldSlidersUi();
+      saveReplayPrefs();
+      drawReplayCanvas();
+    };
+
+    const handleBgDimChange = (val) => {
+      prefs.bgDim = clampNum(val, 0, 100, 80);
+      syncPlayfieldSlidersUi();
+      saveReplayPrefs();
+      syncFocusBgAndDim();
+      drawReplayCanvas();
+    };
+
+    el.scrollSpeedSlider.addEventListener('input', () => handleScrollSpeedChange(el.scrollSpeedSlider.value));
     el.scrollSpeedSlider.addEventListener('change', () => el.scrollSpeedSlider.blur());
 
-    el.hitPosSlider.addEventListener('input', () => {
-      prefs.hitPos = clampNum(el.hitPosSlider.value, 5, 45, 14);
-      el.hitPosVal.textContent = `${prefs.hitPos}%`;
-      saveReplayPrefs();
-      drawReplayCanvas();
-    });
+    el.hitPosSlider.addEventListener('input', () => handleHitPosChange(el.hitPosSlider.value));
     el.hitPosSlider.addEventListener('change', () => el.hitPosSlider.blur());
 
-    el.colWidthSlider.addEventListener('input', () => {
-      prefs.columnWidth = clampNum(el.colWidthSlider.value, 35, 110, 68);
-      el.colWidthVal.textContent = `${prefs.columnWidth}px`;
-      saveReplayPrefs();
-      drawReplayCanvas();
-    });
+    el.colWidthSlider.addEventListener('input', () => handleColWidthChange(el.colWidthSlider.value));
     el.colWidthSlider.addEventListener('change', () => el.colWidthSlider.blur());
+
+    if (el.focusScrollSpeedSlider) {
+      el.focusScrollSpeedSlider.addEventListener('input', () => handleScrollSpeedChange(el.focusScrollSpeedSlider.value));
+      el.focusScrollSpeedSlider.addEventListener('change', () => el.focusScrollSpeedSlider.blur());
+    }
+    if (el.focusHitPosSlider) {
+      el.focusHitPosSlider.addEventListener('input', () => handleHitPosChange(el.focusHitPosSlider.value));
+      el.focusHitPosSlider.addEventListener('change', () => el.focusHitPosSlider.blur());
+    }
+    if (el.focusColWidthSlider) {
+      el.focusColWidthSlider.addEventListener('input', () => handleColWidthChange(el.focusColWidthSlider.value));
+      el.focusColWidthSlider.addEventListener('change', () => el.focusColWidthSlider.blur());
+    }
+    if (el.focusBgDimSlider) {
+      el.focusBgDimSlider.addEventListener('input', () => handleBgDimChange(el.focusBgDimSlider.value));
+      el.focusBgDimSlider.addEventListener('change', () => el.focusBgDimSlider.blur());
+    }
 
     // OD / Judgement Simulator Listeners (0.1 precision slider <-> numeric input)
     el.odSimSlider.addEventListener('input', () => {
@@ -4878,13 +5005,7 @@
       renderOdSimulator();
     });
 
-    el.bgDimSlider.addEventListener('input', () => {
-      prefs.bgDim = clampNum(el.bgDimSlider.value, 0, 100, 80);
-      el.bgDimVal.textContent = `${prefs.bgDim}%`;
-      saveReplayPrefs();
-      syncFocusBgAndDim();
-      drawReplayCanvas();
-    });
+    el.bgDimSlider.addEventListener('input', () => handleBgDimChange(el.bgDimSlider.value));
     el.bgDimSlider.addEventListener('change', () => el.bgDimSlider.blur());
 
     // Audio Volume & Mute (Normal + Focus Mode synced)
