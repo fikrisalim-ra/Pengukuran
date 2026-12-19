@@ -10,6 +10,9 @@
   const MIN_LN_VISUAL_PX = 20;
   const MIN_CANVAS_HEIGHT = 260;
   const MAX_CANVAS_HEIGHT = 750;
+  const MIN_JUMPLIST_HEIGHT = 140;
+  const MAX_JUMPLIST_HEIGHT = 640;
+  const MAX_COL_WIDTH = 160;
   const FOCUS_COL_BASE_HEIGHT = 520; // Reference height (px) for Focus Mode proportional Col Width scaling
   const OSU_SCROLL_BASE_MS = 13720; // Official osu!mania travel time formula: 13720 / speed (ms)
   const DEFAULT_OSU_SCROLL_SPEED = 28; // Speed 28 ≈ 490ms
@@ -192,10 +195,11 @@
   // Visual Mod Simulation (HD / FI / FL) — defaults to Off for unobstructed analysis
   let visualModEnabled = false;
 
-  // Miss & Dropped LN Jump-List + Hit Error Scatter Plot state
+  // Miss & Dropped LN Jump-List + Hit Error Scatter Plot + Canvas Editor Scrubbing state
   let jumpListFilter = 'all'; // 'all' | 'miss' | 'dropped'
   let jumpListVisibleCount = JUMP_LIST_PAGE_SIZE;
   let scatterPlotGeom = null; // { padLeft, plotW, firstMs, spanMs }
+  let lastReplayPxPerMs = 1.0;
 
   /* ========================================================================
      DOM References
@@ -397,8 +401,10 @@
     jfCountDrop: document.getElementById('jfCountDrop'),
     missJumpClusterHint: document.getElementById('missJumpClusterHint'),
     missJumpFcBanner: document.getElementById('missJumpFcBanner'),
+    missJumpResizable: document.getElementById('missJumpResizable'),
     missJumpScrollBox: document.getElementById('missJumpScrollBox'),
     missJumpList: document.getElementById('missJumpList'),
+    missJumpResizeHandle: document.getElementById('missJumpResizeHandle'),
     missJumpLoadMoreBtn: document.getElementById('missJumpLoadMoreBtn'),
 
     breakdownSub: document.getElementById('repBreakdownSub'),
@@ -484,7 +490,7 @@
       scrollDir: 'down',
       scrollSpeed: DEFAULT_OSU_SCROLL_SPEED, // osu!mania 1 - 40 scale (default 28 ≈ 490ms)
       hitPos: 14, // 5% - 45%
-      columnWidth: 68, // 35px - 110px
+      columnWidth: 68, // 35px - 160px
       skin: 'bar', // 'bar' | 'circle'
       showInputs: true,
       bgDim: 80,
@@ -492,6 +498,7 @@
       audioMuted: false,
       audioOffset: 0, // -150ms to +150ms (step 5ms)
       canvasHeight: 360,
+      jumpListHeight: 230,
     };
     try {
       const raw =
@@ -509,7 +516,7 @@
         scrollDir: p.scrollDir === 'up' ? 'up' : 'down',
         scrollSpeed: migratedSpeed,
         hitPos: clampNum(p.hitPos, 5, 45, fallback.hitPos),
-        columnWidth: clampNum(p.columnWidth, 35, 110, fallback.columnWidth),
+        columnWidth: clampNum(p.columnWidth, 35, MAX_COL_WIDTH, fallback.columnWidth),
         skin: p.skin === 'circle' ? 'circle' : 'bar',
         showInputs: typeof p.showInputs === 'boolean' ? p.showInputs : fallback.showInputs,
         bgDim: clampNum(p.bgDim, 0, 100, fallback.bgDim),
@@ -517,6 +524,7 @@
         audioMuted: Boolean(p.audioMuted),
         audioOffset: clampNum(p.audioOffset, -150, 150, fallback.audioOffset),
         canvasHeight: clampNum(p.canvasHeight, MIN_CANVAS_HEIGHT, MAX_CANVAS_HEIGHT, fallback.canvasHeight),
+        jumpListHeight: clampNum(p.jumpListHeight, MIN_JUMPLIST_HEIGHT, MAX_JUMPLIST_HEIGHT, fallback.jumpListHeight),
       };
     } catch {
       return fallback;
@@ -1678,7 +1686,7 @@
         prefs.hitPos = clampNum(((480 - block.hitPosition) / 480) * 100, 5, 45, prefs.hitPos);
       }
       if (block.columnWidth !== null) {
-        prefs.columnWidth = clampNum(block.columnWidth, 35, 110, prefs.columnWidth);
+        prefs.columnWidth = clampNum(block.columnWidth, 35, MAX_COL_WIDTH, prefs.columnWidth);
       }
       syncPlayfieldSlidersUi();
       saveReplayPrefs();
@@ -3613,11 +3621,11 @@
     );
 
     // Centered playfield columns: auto-scale proportionally to canvas height in Focus Mode
-    // while clamping safely within 92% of the center playfield width so HUD panels never overlap
+    // while auto-clamping safely within 95% of available canvas width so columns never overflow
     const colScaleFactor = isFocusMode ? Math.max(0.85, Math.min(2.2, height / FOCUS_COL_BASE_HEIGHT)) : 1;
     const effectiveColWidth = prefs.columnWidth * colScaleFactor;
     const laneGap = isFocusMode ? Math.max(4, Math.round(6 * Math.min(colScaleFactor, 1.35))) : 6;
-    const maxPlayfieldW = isFocusMode ? Math.floor(width * 0.92) : Math.max(120, width - 28);
+    const maxPlayfieldW = Math.floor(width * 0.95);
     const maxFitLaneW = Math.floor((maxPlayfieldW - laneGap * (keyCount - 1)) / keyCount);
     const laneW = Math.max(24, Math.min(Math.round(effectiveColWidth), maxFitLaneW));
     const totalW = laneW * keyCount + laneGap * (keyCount - 1);
@@ -3640,6 +3648,7 @@
     const scrollTimeMs = OSU_SCROLL_BASE_MS / osuSpeed;
     const travelHeight = Math.max(120, isDown ? judgmentY : height - judgmentY);
     const pxPerMs = travelHeight / scrollTimeMs;
+    lastReplayPxPerMs = pxPerMs;
 
     const timeToY = (targetMs) => {
       const dtMs = targetMs - playbackTimeMs;
@@ -4334,6 +4343,14 @@
     const clamped = clampNum(heightPx, MIN_CANVAS_HEIGHT, MAX_CANVAS_HEIGHT, 360);
     prefs.canvasHeight = clamped;
     el.canvasBox.style.height = `${clamped}px`;
+  }
+
+  function applyJumpListHeight(heightPx) {
+    const clamped = clampNum(heightPx, MIN_JUMPLIST_HEIGHT, MAX_JUMPLIST_HEIGHT, 230);
+    prefs.jumpListHeight = clamped;
+    if (el.missJumpScrollBox) {
+      el.missJumpScrollBox.style.height = `${clamped}px`;
+    }
   }
 
   function renderAllReplayViews(resetPosition = true) {
@@ -5091,15 +5108,17 @@
           : `${data.rawTotal} events · ${activeClusters.length} clusters`;
     }
 
+    const listBoxWrap = el.missJumpResizable || el.missJumpScrollBox;
+
     if (data.rawTotal === 0) {
       el.missJumpFcBanner.classList.remove('hidden');
-      el.missJumpScrollBox.classList.add('hidden');
+      if (listBoxWrap) listBoxWrap.classList.add('hidden');
       el.missJumpLoadMoreBtn.classList.add('hidden');
       return;
     }
 
     el.missJumpFcBanner.classList.add('hidden');
-    el.missJumpScrollBox.classList.remove('hidden');
+    if (listBoxWrap) listBoxWrap.classList.remove('hidden');
 
     if (activeClusters.length === 0) {
       el.missJumpList.innerHTML = `<div class="hint-inline" style="padding: 12px; text-align: center;">Tidak ada event untuk filter ini.</div>`;
@@ -5719,6 +5738,113 @@
     handle.addEventListener('pointercancel', endDrag);
   }
 
+  function setupJumpListResizeHandle() {
+    const handle = el.missJumpResizeHandle;
+    const box = el.missJumpScrollBox;
+    if (!handle || !box) return;
+
+    let dragging = false;
+    let startY = 0;
+    let startHeight = prefs.jumpListHeight;
+
+    handle.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      dragging = true;
+      startY = e.clientY;
+      startHeight = box.getBoundingClientRect().height || prefs.jumpListHeight;
+      handle.classList.add('dragging');
+      handle.setPointerCapture(e.pointerId);
+    });
+
+    handle.addEventListener('pointermove', (e) => {
+      if (!dragging) return;
+      applyJumpListHeight(startHeight + (e.clientY - startY));
+    });
+
+    const endDrag = (e) => {
+      if (!dragging) return;
+      dragging = false;
+      handle.classList.remove('dragging');
+      if (handle.hasPointerCapture && handle.hasPointerCapture(e.pointerId)) {
+        handle.releasePointerCapture(e.pointerId);
+      }
+      saveReplayPrefs();
+    };
+
+    handle.addEventListener('pointerup', endDrag);
+    handle.addEventListener('pointercancel', endDrag);
+  }
+
+  /* ========================================================================
+     Editor-Style Hand Tool (Mouse 3 Middle-Click Drag) & Wheel Micro-Scrubbing
+     ======================================================================== */
+  function setupCanvasEditorScrubbing() {
+    const canvas = el.canvas;
+    if (!canvas) return;
+
+    let handDragging = false;
+    let dragStartY = 0;
+    let dragStartTimeMs = 0;
+    let dragPxPerMs = 1.0;
+
+    canvas.addEventListener('mousedown', (e) => {
+      if (e.button !== 1 || !analysis) return;
+      e.preventDefault(); // Prevent browser middle-click auto-scroll circle
+      if (isPlaying) pausePlayback();
+      handDragging = true;
+      dragStartY = e.clientY;
+      dragStartTimeMs = playbackTimeMs;
+      dragPxPerMs = Math.max(0.15, lastReplayPxPerMs || 1.0);
+      canvas.classList.add('is-grabbing');
+      document.body.classList.add('canvas-hand-dragging');
+      pokeFocusActivity();
+    });
+
+    // Prevent middle-click auxclick default action
+    canvas.addEventListener('auxclick', (e) => {
+      if (e.button === 1) e.preventDefault();
+    });
+
+    window.addEventListener('mousemove', (e) => {
+      if (!handDragging || !analysis) return;
+      const deltaY = e.clientY - dragStartY;
+      // Downscroll: drag down (+deltaY) = backward (-ms), drag up (-deltaY) = forward (+ms); reversed on Upscroll
+      const dirSign = prefs.scrollDir === 'down' ? -1 : 1;
+      const dtMs = (dirSign * deltaY) / dragPxPerMs;
+      seekTo(dragStartTimeMs + dtMs);
+      pokeFocusActivity();
+    });
+
+    const stopHandDrag = () => {
+      if (!handDragging) return;
+      handDragging = false;
+      canvas.classList.remove('is-grabbing');
+      document.body.classList.remove('canvas-hand-dragging');
+    };
+
+    window.addEventListener('mouseup', stopHandDrag);
+    window.addEventListener('blur', stopHandDrag);
+
+    // Mouse Wheel Micro-Scrubbing over Canvas
+    // Focus Mode: Wheel = ±100ms, Shift+Wheel = ±15ms
+    // Normal Mode: Shift+Wheel = ±100ms (plain Wheel scrolls page normally)
+    canvas.addEventListener(
+      'wheel',
+      (e) => {
+        if (!analysis) return;
+        if (!isFocusMode && !e.shiftKey) return;
+        e.preventDefault();
+        if (e.deltaY === 0) return;
+
+        const stepMs = isFocusMode ? (e.shiftKey ? 15 : 100) : 100;
+        const dirSign = (prefs.scrollDir === 'down' ? -1 : 1) * Math.sign(e.deltaY);
+        seekTo(playbackTimeMs + dirSign * stepMs);
+        pokeFocusActivity();
+      },
+      { passive: false }
+    );
+  }
+
   /* ========================================================================
      Keyboard Shortcuts & Event Wiring
      ======================================================================== */
@@ -5756,11 +5882,19 @@
       pokeFocusActivity();
     } else if (e.code === 'ArrowLeft') {
       e.preventDefault();
-      seekTo(playbackTimeMs - 5000);
+      seekTo(playbackTimeMs - (e.shiftKey ? 50 : 5000));
       pokeFocusActivity();
     } else if (e.code === 'ArrowRight') {
       e.preventDefault();
-      seekTo(playbackTimeMs + 5000);
+      seekTo(playbackTimeMs + (e.shiftKey ? 50 : 5000));
+      pokeFocusActivity();
+    } else if (e.code === 'Comma') {
+      e.preventDefault();
+      seekTo(playbackTimeMs - 50);
+      pokeFocusActivity();
+    } else if (e.code === 'Period') {
+      e.preventDefault();
+      seekTo(playbackTimeMs + 50);
       pokeFocusActivity();
     }
   }
@@ -5769,6 +5903,8 @@
     setupDropzone(el.osrDropzone, el.osrFileInput, ['.osr'], handleOsrSelected);
     setupDropzone(el.osuDropzone, el.osuFileInput, ['.osu', '.osz'], handleBeatmapFileSelected);
     setupVerticalResizeHandle();
+    setupJumpListResizeHandle();
+    setupCanvasEditorScrubbing();
 
     el.clearBtn.addEventListener('click', () => {
       el.clearBtn.blur();
@@ -5971,7 +6107,7 @@
     };
 
     const handleColWidthChange = (val) => {
-      prefs.columnWidth = clampNum(val, 35, 110, 68);
+      prefs.columnWidth = clampNum(val, 35, MAX_COL_WIDTH, 68);
       syncPlayfieldSlidersUi();
       saveReplayPrefs();
       drawReplayCanvas();
@@ -6313,6 +6449,7 @@
         getCenterAssignFn = options.getCenterAssign;
       }
       applyCanvasHeight(prefs.canvasHeight);
+      applyJumpListHeight(prefs.jumpListHeight);
       syncAudioControlsUi();
       bindReplayEvents();
     },

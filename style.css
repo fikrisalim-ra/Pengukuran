@@ -1981,6 +1981,13 @@ select {
   cursor: pointer;
 }
 
+#replayCanvas.is-grabbing,
+body.canvas-hand-dragging,
+body.canvas-hand-dragging #replayCanvas {
+  cursor: grabbing !important;
+  user-select: none;
+}
+
 /* YouTube-Style Center Play / Pause Click Pulse Animation */
 .canvas-play-pulse {
   position: absolute;
@@ -2708,12 +2715,19 @@ select {
   flex-shrink: 0;
 }
 
+.jumplist-resizable {
+  display: flex;
+  flex-direction: column;
+}
+
 .jumplist-scroll-box {
-  max-height: 230px;
+  height: 230px;
+  min-height: 140px;
   overflow-y: auto;
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-sm) var(--radius-sm) 0 0;
   background: var(--surface-muted);
   border: 1px solid var(--border);
+  border-bottom: none;
   padding: 6px;
 }
 
