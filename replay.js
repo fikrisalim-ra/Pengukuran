@@ -10,6 +10,10 @@
   const MIN_LN_VISUAL_PX = 20;
   const MIN_CANVAS_HEIGHT = 260;
   const MAX_CANVAS_HEIGHT = 750;
+  const LIVE_PP_THROTTLE_MS = 120;
+  const FOCUS_IDLE_DIM_MS = 2400;
+  const ROSU_MANIA_MOD_MASK =
+    1 | 2 | 8 | 16 | 32 | 64 | 256 | 512 | 1024 | 16384 | 1048576 | 1073741824;
 
   const ETTERNA_JUDGES = {
     j4: { label: 'Etterna J4', max: 22.5, j300: 45, j200: 90, j100: 135, j50: 180 },
@@ -92,6 +96,22 @@
 
   let kpsChartInstance = null;
 
+  // rosu-pp-js (WASM) Star Rating & Live PP state
+  let rosuModule = null;
+  let rosuInitPromise = null;
+  let rosuLoadFailed = false;
+  let rosuContext = null; // { starRating, finalPp, ifFcPp, ssPp, hasMisses, safeMods, diffList, beatmap, fullDiff }
+  let rosuCalcGen = 0;
+  let lastLivePpWallMs = 0;
+  let lastLivePpPassed = -1;
+  let cachedLivePp = null; // { livePp, ifFcPp, isSsLabel }
+
+  // Fullscreen / Focus Mode Observational HUD state
+  let isFocusMode = false;
+  let focusIdleTimerId = null;
+  let focusKeyTiles = []; // cached DOM refs [{ tile, countEl }]
+  let lastCurrentlyPressed = null;
+
   /* ========================================================================
      DOM References
      ======================================================================== */
@@ -114,6 +134,7 @@
     heroMetaLine: document.getElementById('heroMetaLine'),
     modsBadge: document.getElementById('replayModsBadge'),
     keysBadge: document.getElementById('replayKeysBadge'),
+    srBadge: document.getElementById('replaySrBadge'),
     osuBadge: document.getElementById('replayOsuBadge'),
 
     diffRow: document.getElementById('replayDiffRow'),
@@ -133,6 +154,8 @@
     oskName: document.getElementById('replayOskName'),
     clearOskBtn: document.getElementById('replayClearOskBtn'),
     toggleInputBtn: document.getElementById('replayToggleInputBtn'),
+    focusBtn: document.getElementById('replayFocusBtn'),
+    livePpInline: document.getElementById('replayLivePpInline'),
     keyOverrideWrap: document.getElementById('replayKeyOverrideWrap'),
     keyOverrideGroup: document.getElementById('replayKeyOverrideGroup'),
     scrollSpeedSlider: document.getElementById('replayScrollSpeedSlider'),
@@ -171,6 +194,9 @@
     gradeBadge: document.getElementById('repGradeBadge'),
     statAccuracy: document.getElementById('repStatAccuracy'),
     statMaRatio: document.getElementById('repStatMaRatio'),
+    ppBlock: document.getElementById('repPpBlock'),
+    statPp: document.getElementById('repStatPp'),
+    statIfFcPp: document.getElementById('repStatIfFcPp'),
     statScore: document.getElementById('repStatScore'),
     statCombo: document.getElementById('repStatCombo'),
     statMods: document.getElementById('repStatMods'),
@@ -264,6 +290,54 @@
     kpsChartCanvas: document.getElementById('replayKpsChart'),
     breakdownSub: document.getElementById('repBreakdownSub'),
     perKeyGrid: document.getElementById('replayPerKeyGrid'),
+
+    // Focus Mode Observational HUD
+    focusOverlay: document.getElementById('replayFocusOverlay'),
+    focusBgLayer: document.getElementById('focusBgLayer'),
+    focusBgDim: document.getElementById('focusBgDim'),
+    focusKeysBadge: document.getElementById('focusKeysBadge'),
+    focusModsBadge: document.getElementById('focusModsBadge'),
+    focusSrBadge: document.getElementById('focusSrBadge'),
+    focusMapTitle: document.getElementById('focusMapTitle'),
+    focusMapDiff: document.getElementById('focusMapDiff'),
+    focusLiveAcc: document.getElementById('focusLiveAcc'),
+    focusTimeProgress: document.getElementById('focusTimeProgress'),
+    focusExitTopBtn: document.getElementById('focusExitTopBtn'),
+    focusLiveCombo: document.getElementById('focusLiveCombo'),
+    focusMaxCombo: document.getElementById('focusMaxCombo'),
+    focusLivePp: document.getElementById('focusLivePp'),
+    focusIfFcPp: document.getElementById('focusIfFcPp'),
+    focusLiveKps: document.getElementById('focusLiveKps'),
+    focusLiveKpsLeft: document.getElementById('focusLiveKpsLeft'),
+    focusLiveKpsRight: document.getElementById('focusLiveKpsRight'),
+    focusJudgeMax: document.getElementById('focusJudgeMax'),
+    focusJudge300: document.getElementById('focusJudge300'),
+    focusJudge200: document.getElementById('focusJudge200'),
+    focusJudge100: document.getElementById('focusJudge100'),
+    focusJudge50: document.getElementById('focusJudge50'),
+    focusJudgeMiss: document.getElementById('focusJudgeMiss'),
+    focusCanvasHost: document.getElementById('focusCanvasHost'),
+    focusTotalTaps: document.getElementById('focusTotalTaps'),
+    focusKeyViewer: document.getElementById('focusKeyViewer'),
+    focusLiveUr: document.getElementById('focusLiveUr'),
+    focusHitErrorCanvas: document.getElementById('focusHitErrorCanvas'),
+    focusHitErrorEmpty: document.getElementById('focusHitErrorEmpty'),
+    focusLiveAvgErr: document.getElementById('focusLiveAvgErr'),
+    focusControlBar: document.getElementById('focusControlBar'),
+    focusTimeCurrent: document.getElementById('focusTimeCurrent'),
+    focusScrubber: document.getElementById('focusScrubber'),
+    focusTimeTotal: document.getElementById('focusTimeTotal'),
+    focusBackBtn: document.getElementById('focusBackBtn'),
+    focusPlayBtn: document.getElementById('focusPlayBtn'),
+    focusPlayBtnLabel: document.getElementById('focusPlayBtnLabel'),
+    focusFwdBtn: document.getElementById('focusFwdBtn'),
+    focusSpeedGroup: document.getElementById('focusSpeedGroup'),
+    focusAudioControls: document.getElementById('focusAudioControls'),
+    focusAudioMuteBtn: document.getElementById('focusAudioMuteBtn'),
+    focusVolumeSlider: document.getElementById('focusVolumeSlider'),
+    focusVolumeVal: document.getElementById('focusVolumeVal'),
+    focusToggleInputBtn: document.getElementById('focusToggleInputBtn'),
+    focusExitBtn: document.getElementById('focusExitBtn'),
   };
 
   /* ========================================================================
@@ -802,6 +876,7 @@
       lnRatioPct,
       mapDurationMs,
       rawHitObjects,
+      rawText: text,
     };
   }
 
@@ -1272,7 +1347,12 @@
       el.heroBanner.dataset.hasBg = 'false';
       el.heroBg.style.backgroundImage = '';
     }
+    if (el.focusOverlay && el.focusBgLayer) {
+      el.focusOverlay.dataset.hasBg = 'false';
+      el.focusBgLayer.style.backgroundImage = '';
+    }
     el.audioControls.classList.add('hidden');
+    if (el.focusAudioControls) el.focusAudioControls.classList.add('hidden');
     el.bgDimWrap.classList.add('hidden');
   }
 
@@ -1295,6 +1375,7 @@
           audio.muted = prefs.audioMuted;
           replayAudio = audio;
           el.audioControls.classList.remove('hidden');
+          if (el.focusAudioControls) el.focusAudioControls.classList.remove('hidden');
           syncAudioControlsUi();
         } catch {
           // Audio failed to decode — viewer still works cleanly without audio
@@ -1317,6 +1398,7 @@
               el.heroBg.style.backgroundImage = `url("${bgObjectUrl}")`;
               el.heroBanner.dataset.hasBg = 'true';
             }
+            syncFocusBgAndDim();
             drawReplayCanvas();
           };
           img.src = bgObjectUrl;
@@ -1725,10 +1807,32 @@
       droppedLnCount: matchStats ? matchStats.droppedLnCount : 0,
     });
 
+    const laneInputStarts = Array.from({ length: activeKeyCount }, () => []);
+    const leftInputStarts = [];
+    const rightInputStarts = [];
+    for (let i = 0; i < inputs.length; i++) {
+      const inp = inputs[i];
+      laneInputStarts[inp.lane].push(inp.startTime);
+      if (inp.hand === 'left') leftInputStarts.push(inp.startTime);
+      else if (inp.hand === 'right') rightInputStarts.push(inp.startTime);
+    }
+
+    const mapOd = parsedOsu && Number.isFinite(parsedOsu.od) ? parsedOsu.od : 8;
+    const liveData =
+      notes && notes.length > 0 ? buildLiveTimeline(notes, mapOd, timeRate) : null;
+
     return {
       keyCount: activeKeyCount,
       inputs,
       notes,
+      timeRate,
+      mapOd,
+      laneInputStarts,
+      leftInputStarts,
+      rightInputStarts,
+      liveTimeline: liveData ? liveData.events : null,
+      liveHitErrors: liveData ? liveData.hitErrors : null,
+      liveWindows: liveData ? liveData.windows : null,
       firstMs,
       lastMs,
       totalPresses: inputs.length,
@@ -1765,6 +1869,879 @@
       perKey,
       verdict,
     };
+  }
+
+  /* ========================================================================
+     Live Timeline Builder (Prefix-Sum Judgments, Combo, Accuracy & Hit Errors)
+     ======================================================================== */
+  function buildLiveTimeline(notes, mapOd, timeRate) {
+    const od = Math.max(0, Math.min(10, mapOd));
+    const windows = {
+      max: 16,
+      j300: 64 - 3 * od + 0.5,
+      j200: 97 - 3 * od + 0.5,
+      j100: 127 - 3 * od + 0.5,
+      j50: 151 - 3 * od + 0.5,
+    };
+
+    const rawEvents = [];
+    const hitErrors = [];
+
+    for (let i = 0; i < notes.length; i++) {
+      const note = notes[i];
+      let judge = 'miss';
+      let evalTime = note.time + windows.j50 * timeRate;
+
+      if (note.matched && note.hitError !== null) {
+        const h = Math.abs(note.hitError) / timeRate;
+        const hitTime = note.time + note.hitError;
+        hitErrors.push({
+          time: hitTime,
+          errMs: note.hitError / timeRate,
+          lane: note.lane,
+          hand: note.hand,
+        });
+
+        if (note.isLn) {
+          if (note.releaseError !== null) {
+            evalTime = note.endTime + note.releaseError;
+            const signedTail = note.releaseError / timeRate;
+            const t = Math.abs(signedTail);
+            const total = h + t;
+
+            if (signedTail < -windows.j50 * 1.5) {
+              judge = 'miss';
+            } else if (signedTail < -windows.j50) {
+              judge = h <= windows.j50 && total <= windows.j50 * 2.0 ? '50' : 'miss';
+            } else if (h <= windows.max * 1.2 && total <= windows.max * 2.4) {
+              judge = 'max';
+            } else if (h <= windows.j300 * 1.1 && total <= windows.j300 * 2.2) {
+              judge = '300';
+            } else if (h <= windows.j200 && total <= windows.j200 * 2.0) {
+              judge = '200';
+            } else if (h <= windows.j100 && total <= windows.j100 * 2.0) {
+              judge = '100';
+            } else if (h <= windows.j50 && total <= windows.j50 * 2.0) {
+              judge = '50';
+            } else {
+              judge = 'miss';
+            }
+          }
+        } else {
+          evalTime = hitTime;
+          if (h <= windows.max) judge = 'max';
+          else if (h <= windows.j300) judge = '300';
+          else if (h <= windows.j200) judge = '200';
+          else if (h <= windows.j100) judge = '100';
+          else if (h <= windows.j50) judge = '50';
+          else judge = 'miss';
+        }
+      }
+
+      rawEvents.push({ evalTime, judge });
+    }
+
+    rawEvents.sort((a, b) => a.evalTime - b.evalTime);
+    hitErrors.sort((a, b) => a.time - b.time);
+
+    let nMax = 0;
+    let n300 = 0;
+    let n200 = 0;
+    let n100 = 0;
+    let n50 = 0;
+    let nMiss = 0;
+    let combo = 0;
+    let maxCombo = 0;
+
+    const events = rawEvents.map((ev, idx) => {
+      if (ev.judge === 'max') {
+        nMax += 1;
+        combo += 1;
+      } else if (ev.judge === '300') {
+        n300 += 1;
+        combo += 1;
+      } else if (ev.judge === '200') {
+        n200 += 1;
+        combo += 1;
+      } else if (ev.judge === '100') {
+        n100 += 1;
+        combo += 1;
+      } else if (ev.judge === '50') {
+        n50 += 1;
+        combo += 1;
+      } else {
+        nMiss += 1;
+        combo = 0;
+      }
+      if (combo > maxCombo) maxCombo = combo;
+
+      const passed = idx + 1;
+      const accuracy =
+        ((300 * (nMax + n300) + 200 * n200 + 100 * n100 + 50 * n50) / (300 * passed)) * 100;
+
+      return {
+        evalTime: ev.evalTime,
+        passed,
+        nMax,
+        n300,
+        n200,
+        n100,
+        n50,
+        nMiss,
+        combo,
+        maxCombo,
+        accuracy,
+      };
+    });
+
+    return { events, hitErrors, windows };
+  }
+
+  /* ========================================================================
+     rosu-pp-js (WASM) Star Rating & Live PP Calculator (100% Client-Side)
+     ======================================================================== */
+  async function ensureRosuReady() {
+    if (rosuModule) return rosuModule;
+    if (rosuLoadFailed) return null;
+    if (!rosuInitPromise) {
+      rosuInitPromise = (async () => {
+        try {
+          const mod = await import('./vendor/rosu-pp-js/rosu_pp_js.js');
+          if (typeof mod.default === 'function') {
+            await mod.default();
+          }
+          rosuModule = mod;
+          return mod;
+        } catch (err) {
+          console.warn('[Pengukuran] rosu-pp-js WASM unavailable, continuing cleanly without SR/PP:', err);
+          rosuLoadFailed = true;
+          return null;
+        }
+      })();
+    }
+    return rosuInitPromise;
+  }
+
+  function freeRosuContext() {
+    if (!rosuContext) return;
+    try {
+      if (Array.isArray(rosuContext.diffList)) {
+        for (let i = 0; i < rosuContext.diffList.length; i++) {
+          if (rosuContext.diffList[i] && typeof rosuContext.diffList[i].free === 'function') {
+            rosuContext.diffList[i].free();
+          }
+        }
+      }
+      if (rosuContext.fullDiff && typeof rosuContext.fullDiff.free === 'function') {
+        rosuContext.fullDiff.free();
+      }
+      if (rosuContext.beatmap && typeof rosuContext.beatmap.free === 'function') {
+        rosuContext.beatmap.free();
+      }
+    } catch {
+      // Ignore already-freed WASM handles
+    }
+    rosuContext = null;
+    lastLivePpPassed = -1;
+    cachedLivePp = null;
+  }
+
+  function sanitizeModsForRosu(osr) {
+    if (!osr) return 0;
+    const masked = (osr.mods || 0) & ROSU_MANIA_MOD_MASK;
+    return masked;
+  }
+
+  function hideSrAndPpUi() {
+    if (el.srBadge) el.srBadge.classList.add('hidden');
+    if (el.focusSrBadge) el.focusSrBadge.classList.add('hidden');
+    if (el.ppBlock) el.ppBlock.classList.add('hidden');
+    if (el.livePpInline) el.livePpInline.classList.add('hidden');
+    if (el.focusLivePp) el.focusLivePp.textContent = '— pp';
+    if (el.focusIfFcPp) el.focusIfFcPp.textContent = 'If-FC: —';
+  }
+
+  async function computeRosuForCurrentReplay() {
+    rosuCalcGen += 1;
+    const gen = rosuCalcGen;
+    freeRosuContext();
+
+    if (!parsedOsu || !parsedOsu.rawText || !parsedOsr) {
+      hideSrAndPpUi();
+      return;
+    }
+
+    // Show non-intrusive loading indicator while WASM initializes
+    if (el.srBadge) {
+      el.srBadge.textContent = '★ ...';
+      el.srBadge.classList.remove('hidden');
+    }
+
+    const rosu = await ensureRosuReady();
+    if (!rosu || gen !== rosuCalcGen || !parsedOsu || !parsedOsu.rawText || !parsedOsr) {
+      if (gen === rosuCalcGen) hideSrAndPpUi();
+      return;
+    }
+
+    let map = null;
+    let diffCalc = null;
+    try {
+      map = new rosu.Beatmap(parsedOsu.rawText);
+      if (typeof map.isSuspicious === 'function' && map.isSuspicious()) {
+        map.free();
+        hideSrAndPpUi();
+        return;
+      }
+
+      let safeMods = sanitizeModsForRosu(parsedOsr);
+      if (map.mode !== rosu.GameMode.Mania) {
+        map.convert(rosu.GameMode.Mania, safeMods);
+      }
+
+      try {
+        diffCalc = new rosu.Difficulty({ mods: safeMods, lazer: false });
+      } catch {
+        safeMods = parsedOsr.isDt ? 64 : parsedOsr.isHt ? 256 : 0;
+        diffCalc = new rosu.Difficulty({ mods: safeMods, lazer: false });
+      }
+
+      const fullDiff = diffCalc.calculate(map);
+      const starRating = Number.isFinite(fullDiff.stars) ? fullDiff.stars : 0;
+
+      // Final PP from actual .osr header judgments
+      const finalPerf = new rosu.Performance({
+        mods: safeMods,
+        lazer: false,
+        nGeki: parsedOsr.nGeki || 0,
+        n300: parsedOsr.n300 || 0,
+        nKatu: parsedOsr.nKatu || 0,
+        n100: parsedOsr.n100 || 0,
+        n50: parsedOsr.n50 || 0,
+        misses: parsedOsr.nMiss || 0,
+      }).calculate(fullDiff);
+      const finalPp = Number.isFinite(finalPerf.pp) ? finalPerf.pp : 0;
+      finalPerf.free();
+
+      // If-FC PP (if misses > 0, convert misses to 300s) & 100% SS PP
+      const hasMisses = (parsedOsr.nMiss || 0) > 0;
+      let ifFcPp = finalPp;
+      if (hasMisses) {
+        const fcPerf = new rosu.Performance({
+          mods: safeMods,
+          lazer: false,
+          nGeki: parsedOsr.nGeki || 0,
+          n300: (parsedOsr.n300 || 0) + (parsedOsr.nMiss || 0),
+          nKatu: parsedOsr.nKatu || 0,
+          n100: parsedOsr.n100 || 0,
+          n50: parsedOsr.n50 || 0,
+          misses: 0,
+        }).calculate(fullDiff);
+        ifFcPp = Number.isFinite(fcPerf.pp) ? fcPerf.pp : finalPp;
+        fcPerf.free();
+      }
+
+      const ssPerf = new rosu.Performance({
+        mods: safeMods,
+        lazer: false,
+        accuracy: 100,
+      }).calculate(fullDiff);
+      const ssPp = Number.isFinite(ssPerf.pp) ? ssPerf.pp : finalPp;
+      ssPerf.free();
+
+      // Pre-collect gradual difficulty attributes for O(1) zero-lag Live PP on playback/scrubbing
+      let diffList = null;
+      let keepMap = null;
+      if (map.nObjects <= 8000) {
+        diffList = diffCalc.gradualDifficulty(map).collect();
+        map.free();
+        map = null;
+      } else {
+        keepMap = map;
+        map = null;
+      }
+      diffCalc.free();
+      diffCalc = null;
+
+      if (gen !== rosuCalcGen) {
+        if (diffList) diffList.forEach((d) => d.free());
+        if (keepMap) keepMap.free();
+        fullDiff.free();
+        return;
+      }
+
+      rosuContext = {
+        starRating,
+        finalPp,
+        ifFcPp,
+        ssPp,
+        hasMisses,
+        safeMods,
+        diffList,
+        beatmap: keepMap,
+        fullDiff,
+      };
+
+      // Update Hero Banner & Focus SR badge
+      const srText = `★ ${starRating.toFixed(2)}`;
+      if (el.srBadge) {
+        el.srBadge.textContent = srText;
+        el.srBadge.classList.remove('hidden');
+      }
+      if (el.focusSrBadge) {
+        el.focusSrBadge.textContent = srText;
+        el.focusSrBadge.classList.remove('hidden');
+      }
+
+      // Update Score Summary Card PP block
+      if (el.ppBlock && el.statPp && el.statIfFcPp) {
+        el.ppBlock.classList.remove('hidden');
+        el.statPp.textContent = `${Math.round(finalPp)} pp`;
+        el.statIfFcPp.textContent = hasMisses
+          ? `If-FC: ${Math.round(ifFcPp)} pp`
+          : `SS (100%): ${Math.round(ssPp)} pp`;
+      }
+
+      if (el.livePpInline) {
+        el.livePpInline.classList.remove('hidden');
+      }
+
+      lastLivePpPassed = -1;
+      cachedLivePp = null;
+      updateLiveTelemetry(true);
+    } catch (err) {
+      console.warn('[Pengukuran] rosu-pp-js calculation error:', err);
+      try {
+        if (diffCalc) diffCalc.free();
+        if (map) map.free();
+      } catch {
+        // Ignore cleanup errors
+      }
+      if (gen === rosuCalcGen) hideSrAndPpUi();
+    }
+  }
+
+  function computeLivePpAtState(liveState, force = false) {
+    if (!rosuModule || !rosuContext) return null;
+
+    const nowWall = performance.now();
+    const passed = liveState ? liveState.passed : 0;
+
+    if (!force) {
+      if (passed === lastLivePpPassed && cachedLivePp) return cachedLivePp;
+      if (nowWall - lastLivePpWallMs < LIVE_PP_THROTTLE_MS && cachedLivePp) return cachedLivePp;
+    }
+
+    lastLivePpWallMs = nowWall;
+    lastLivePpPassed = passed;
+
+    if (!liveState || passed <= 0) {
+      cachedLivePp = {
+        livePp: 0,
+        ifFcPp: rosuContext.ssPp,
+        isSsLabel: true,
+      };
+      return cachedLivePp;
+    }
+
+    try {
+      let perfAttrs = null;
+      if (rosuContext.diffList && rosuContext.diffList.length > 0) {
+        const idx = Math.max(0, Math.min(rosuContext.diffList.length - 1, passed - 1));
+        perfAttrs = new rosuModule.Performance({
+          mods: rosuContext.safeMods,
+          lazer: false,
+          nGeki: liveState.nMax,
+          n300: liveState.n300,
+          nKatu: liveState.n200,
+          n100: liveState.n100,
+          n50: liveState.n50,
+          misses: liveState.nMiss,
+        }).calculate(rosuContext.diffList[idx]);
+      } else if (rosuContext.beatmap) {
+        perfAttrs = new rosuModule.Performance({
+          mods: rosuContext.safeMods,
+          lazer: false,
+          passedObjects: passed,
+          nGeki: liveState.nMax,
+          n300: liveState.n300,
+          nKatu: liveState.n200,
+          n100: liveState.n100,
+          n50: liveState.n50,
+          misses: liveState.nMiss,
+        }).calculate(rosuContext.beatmap);
+      }
+
+      const livePp = perfAttrs && Number.isFinite(perfAttrs.pp) ? perfAttrs.pp : 0;
+      if (perfAttrs) perfAttrs.free();
+
+      // Dynamic Full-Map If-FC PP at current live accuracy
+      let ifFcPp = rosuContext.ifFcPp;
+      if (rosuContext.fullDiff) {
+        const fcAttrs = new rosuModule.Performance({
+          mods: rosuContext.safeMods,
+          lazer: false,
+          accuracy: liveState.accuracy,
+          misses: 0,
+        }).calculate(rosuContext.fullDiff);
+        if (fcAttrs && Number.isFinite(fcAttrs.pp)) {
+          ifFcPp = fcAttrs.pp;
+        }
+        if (fcAttrs) fcAttrs.free();
+      }
+
+      cachedLivePp = {
+        livePp,
+        ifFcPp,
+        isSsLabel: false,
+      };
+      return cachedLivePp;
+    } catch {
+      return cachedLivePp;
+    }
+  }
+
+  /* ========================================================================
+     Live Telemetry Queries & Focus Mode Observational HUD
+     ======================================================================== */
+  function countUpTo(sortedNums, threshold) {
+    let lo = 0;
+    let hi = sortedNums.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (sortedNums[mid] <= threshold) lo = mid + 1;
+      else hi = mid;
+    }
+    return lo;
+  }
+
+  function findLastEventIndex(events, key, threshold) {
+    let lo = 0;
+    let hi = events.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (events[mid][key] <= threshold) lo = mid + 1;
+      else hi = mid;
+    }
+    return lo - 1;
+  }
+
+  function getLiveStateAtTime(timeMs) {
+    if (!analysis) return null;
+
+    const rate = analysis.timeRate || 1.0;
+    const winSongMs = 1000 * rate;
+    const winStart = timeMs - winSongMs;
+
+    // 1.0s rolling Live KPS (Overall, Left, Right)
+    const endAll = findFirstIndex(analysis.inputs, 'startTime', timeMs + 0.001);
+    const startAll = findFirstIndex(analysis.inputs, 'startTime', winStart);
+    const liveKps = Math.max(0, endAll - startAll);
+
+    const liveLeftKps =
+      countUpTo(analysis.leftInputStarts, timeMs) -
+      countUpTo(analysis.leftInputStarts, winStart);
+    const liveRightKps =
+      countUpTo(analysis.rightInputStarts, timeMs) -
+      countUpTo(analysis.rightInputStarts, winStart);
+
+    // Cumulative tap count per key up to timeMs
+    const laneCounts = new Array(analysis.keyCount);
+    let totalTapsSoFar = 0;
+    for (let l = 0; l < analysis.keyCount; l++) {
+      const c = countUpTo(analysis.laneInputStarts[l], timeMs);
+      laneCounts[l] = c;
+      totalTapsSoFar += c;
+    }
+
+    let judgeState = null;
+    if (analysis.liveTimeline && analysis.liveTimeline.length > 0) {
+      const idx = findLastEventIndex(analysis.liveTimeline, 'evalTime', timeMs);
+      if (idx >= 0) {
+        judgeState = analysis.liveTimeline[idx];
+      } else {
+        judgeState = {
+          passed: 0,
+          nMax: 0,
+          n300: 0,
+          n200: 0,
+          n100: 0,
+          n50: 0,
+          nMiss: 0,
+          combo: 0,
+          maxCombo: 0,
+          accuracy: 100,
+        };
+      }
+    }
+
+    return {
+      liveKps,
+      liveLeftKps,
+      liveRightKps,
+      laneCounts,
+      totalTapsSoFar,
+      judgeState,
+    };
+  }
+
+  function syncFocusBgAndDim() {
+    if (!el.focusOverlay || !el.focusBgLayer || !el.focusBgDim) return;
+    if (bgImage && bgObjectUrl) {
+      el.focusBgLayer.style.backgroundImage = `url("${bgObjectUrl}")`;
+      el.focusOverlay.dataset.hasBg = 'true';
+      const dimAlpha = Math.max(0.15, Math.min(0.96, prefs.bgDim / 100));
+      el.focusBgDim.style.background = `rgba(28, 23, 25, ${dimAlpha.toFixed(2)})`;
+    } else {
+      el.focusOverlay.dataset.hasBg = 'false';
+      el.focusBgLayer.style.backgroundImage = '';
+      el.focusBgDim.style.background = 'rgba(28, 23, 25, 0.94)';
+    }
+  }
+
+  function buildFocusKeyViewer() {
+    if (!el.focusKeyViewer || !analysis) return;
+    const keyCount = analysis.keyCount;
+    const frag = document.createDocumentFragment();
+    focusKeyTiles = [];
+
+    for (let lane = 0; lane < keyCount; lane++) {
+      const hand = getHandForLane(lane, keyCount);
+      const tile = document.createElement('div');
+      tile.className = 'focus-key-tile';
+      tile.dataset.hand = hand;
+      tile.innerHTML = `
+        <span class="fkt-bar" aria-hidden="true"></span>
+        <span class="fkt-name">K${lane + 1}</span>
+        <span class="fkt-count">0</span>
+      `;
+      frag.appendChild(tile);
+      focusKeyTiles.push({
+        tile,
+        countEl: tile.querySelector('.fkt-count'),
+      });
+    }
+
+    el.focusKeyViewer.innerHTML = '';
+    el.focusKeyViewer.appendChild(frag);
+  }
+
+  function drawFocusHitErrorBar(timeMs) {
+    const canvas = el.focusHitErrorCanvas;
+    if (!canvas || !analysis) return;
+
+    const hasHits = Boolean(analysis.liveHitErrors && analysis.liveHitErrors.length > 0);
+    if (el.focusHitErrorEmpty) {
+      el.focusHitErrorEmpty.classList.toggle('hidden', hasHits);
+    }
+
+    const parent = canvas.parentElement;
+    if (!parent) return;
+    const width = parent.clientWidth || 240;
+    const height = parent.clientHeight || 64;
+    const dpr = window.devicePixelRatio || 1;
+
+    const tw = Math.round(width * dpr);
+    const th = Math.round(height * dpr);
+    if (canvas.width !== tw || canvas.height !== th) {
+      canvas.width = tw;
+      canvas.height = th;
+    }
+
+    const ctx = canvas.getContext('2d');
+    ctx.save();
+    ctx.scale(dpr, dpr);
+    ctx.clearRect(0, 0, width, height);
+
+    if (!hasHits) {
+      if (el.focusLiveAvgErr) el.focusLiveAvgErr.textContent = '—';
+      if (el.focusLiveUr) el.focusLiveUr.textContent = 'UR —';
+      ctx.restore();
+      return;
+    }
+
+    const win = analysis.liveWindows || { max: 16, j300: 40.5, j200: 73.5, j100: 103.5, j50: 127.5 };
+    const maxRange = Math.max(100, Math.min(160, win.j50 + 8));
+    const midX = width / 2;
+    const barY = Math.round(height * 0.56);
+    const mapX = (errMs) => {
+      const clamped = Math.max(-maxRange, Math.min(maxRange, errMs));
+      return midX + (clamped / maxRange) * (width / 2 - 8);
+    };
+
+    // Colored osu!mania judgment zones along horizontal bar
+    const drawZone = (msBound, color) => {
+      const x1 = mapX(-msBound);
+      const x2 = mapX(msBound);
+      ctx.fillStyle = color;
+      ctx.fillRect(x1, barY - 3, x2 - x1, 6);
+    };
+    drawZone(win.j50, 'rgba(199, 184, 191, 0.25)');
+    drawZone(win.j100, 'rgba(86, 204, 242, 0.32)');
+    drawZone(win.j200, 'rgba(126, 217, 87, 0.42)');
+    drawZone(win.j300, 'rgba(255, 204, 34, 0.58)');
+    drawZone(win.max, 'rgba(102, 204, 255, 0.85)');
+
+    // Center 0ms marker line
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.85)';
+    ctx.fillRect(midX - 1, 8, 2, height - 16);
+
+    // Recent hit error ticks (last 1800ms in song time scaled by rate)
+    const rate = analysis.timeRate || 1.0;
+    const fadeWindowMs = 1800 * rate;
+    const errors = analysis.liveHitErrors;
+    const endIdx = findLastEventIndex(errors, 'time', timeMs);
+
+    if (endIdx >= 0) {
+      const colors = getThemeColors();
+      for (let i = endIdx; i >= 0; i--) {
+        const ev = errors[i];
+        const age = timeMs - ev.time;
+        if (age > fadeWindowMs) break;
+        const alpha = Math.max(0.08, 1 - age / fadeWindowMs);
+        const x = mapX(ev.errMs);
+        const absErr = Math.abs(ev.errMs);
+
+        let tickColor = colors.danger;
+        if (absErr <= win.max) tickColor = '#66ccff';
+        else if (absErr <= win.j300) tickColor = '#ffcc22';
+        else if (absErr <= win.j200) tickColor = '#7ed957';
+        else if (absErr <= win.j100) tickColor = '#56ccf2';
+
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        ctx.fillStyle = tickColor;
+        ctx.fillRect(x - 1.25, barY - 14, 2.5, 28);
+        ctx.restore();
+      }
+
+      // Rolling avg & UR across recent up to 60 hits
+      const startRoll = Math.max(0, endIdx - 59);
+      const sample = [];
+      let sum = 0;
+      for (let i = startRoll; i <= endIdx; i++) {
+        sample.push(errors[i].errMs);
+        sum += errors[i].errMs;
+      }
+      const avg = sum / sample.length;
+      const liveUr = computeUR(sample);
+
+      // Moving average pointer caret above the bar
+      const avgX = mapX(avg);
+      ctx.fillStyle = '#ff66ab';
+      ctx.beginPath();
+      ctx.moveTo(avgX, barY - 11);
+      ctx.lineTo(avgX - 5, barY - 19);
+      ctx.lineTo(avgX + 5, barY - 19);
+      ctx.closePath();
+      ctx.fill();
+
+      if (el.focusLiveAvgErr) el.focusLiveAvgErr.textContent = formatSignedMs(avg);
+      if (el.focusLiveUr) {
+        el.focusLiveUr.textContent = liveUr !== null ? `UR ${liveUr.toFixed(1)}` : 'UR —';
+      }
+    } else {
+      if (el.focusLiveAvgErr) el.focusLiveAvgErr.textContent = '0.0ms';
+      if (el.focusLiveUr) el.focusLiveUr.textContent = 'UR —';
+    }
+
+    ctx.restore();
+  }
+
+  function updateLiveTelemetry(forcePp = false) {
+    if (!analysis) return;
+
+    const live = getLiveStateAtTime(playbackTimeMs);
+    if (!live) return;
+
+    const js = live.judgeState;
+    const ppInfo = js ? computeLivePpAtState(js, forcePp) : null;
+
+    // Inline Live PP badge (normal Replay Viewer mode)
+    if (el.livePpInline && rosuContext && ppInfo) {
+      el.livePpInline.textContent = `Live PP: ${Math.round(ppInfo.livePp)} pp`;
+      el.livePpInline.classList.remove('hidden');
+    }
+
+    if (!isFocusMode) return;
+
+    // Top-Center Live Accuracy & Clock Progress
+    if (el.focusTimeProgress) {
+      el.focusTimeProgress.textContent = `${formatClock(playbackTimeMs, false)} / ${formatClock(maxTimeMs, false)}`;
+    }
+
+    if (js) {
+      if (el.focusLiveAcc) el.focusLiveAcc.textContent = `${js.accuracy.toFixed(2)}%`;
+      if (el.focusLiveCombo) el.focusLiveCombo.textContent = `${js.combo.toLocaleString()}x`;
+      if (el.focusMaxCombo) el.focusMaxCombo.textContent = `Max ${js.maxCombo.toLocaleString()}x`;
+      if (el.focusJudgeMax) el.focusJudgeMax.textContent = js.nMax.toLocaleString();
+      if (el.focusJudge300) el.focusJudge300.textContent = js.n300.toLocaleString();
+      if (el.focusJudge200) el.focusJudge200.textContent = js.n200.toLocaleString();
+      if (el.focusJudge100) el.focusJudge100.textContent = js.n100.toLocaleString();
+      if (el.focusJudge50) el.focusJudge50.textContent = js.n50.toLocaleString();
+      if (el.focusJudgeMiss) el.focusJudgeMiss.textContent = js.nMiss.toLocaleString();
+    } else {
+      const s = parsedOsr ? computeManiaScoreSummary(parsedOsr) : null;
+      if (el.focusLiveAcc) el.focusLiveAcc.textContent = s ? `${s.accuracy.toFixed(2)}%` : '—';
+      if (el.focusLiveCombo) el.focusLiveCombo.textContent = '—';
+      if (el.focusMaxCombo) {
+        el.focusMaxCombo.textContent = parsedOsr ? `Max ${parsedOsr.maxCombo.toLocaleString()}x` : 'Max —';
+      }
+      if (el.focusJudgeMax) el.focusJudgeMax.textContent = s ? s.nMax.toLocaleString() : '—';
+      if (el.focusJudge300) el.focusJudge300.textContent = s ? s.n300.toLocaleString() : '—';
+      if (el.focusJudge200) el.focusJudge200.textContent = s ? s.n200.toLocaleString() : '—';
+      if (el.focusJudge100) el.focusJudge100.textContent = s ? s.n100.toLocaleString() : '—';
+      if (el.focusJudge50) el.focusJudge50.textContent = s ? s.n50.toLocaleString() : '—';
+      if (el.focusJudgeMiss) el.focusJudgeMiss.textContent = s ? s.nMiss.toLocaleString() : '—';
+    }
+
+    // Live PP Counter (Left HUD)
+    if (ppInfo) {
+      if (el.focusLivePp) el.focusLivePp.textContent = `${Math.round(ppInfo.livePp)} pp`;
+      if (el.focusIfFcPp) {
+        el.focusIfFcPp.textContent = ppInfo.isSsLabel
+          ? `SS (100%): ${Math.round(ppInfo.ifFcPp)} pp`
+          : `If-FC: ${Math.round(ppInfo.ifFcPp)} pp`;
+      }
+    } else {
+      if (el.focusLivePp) el.focusLivePp.textContent = '— pp';
+      if (el.focusIfFcPp) {
+        el.focusIfFcPp.textContent = analysis.hasOsu ? 'If-FC: —' : 'Upload .osu/.osz untuk PP';
+      }
+    }
+
+    // Live KPS (Left HUD)
+    if (el.focusLiveKps) el.focusLiveKps.textContent = live.liveKps.toFixed(1);
+    if (el.focusLiveKpsLeft) el.focusLiveKpsLeft.textContent = `L ${live.liveLeftKps.toFixed(1)}`;
+    if (el.focusLiveKpsRight) el.focusLiveKpsRight.textContent = `R ${live.liveRightKps.toFixed(1)}`;
+
+    // Live Key Viewer (Right HUD)
+    if (el.focusTotalTaps) {
+      el.focusTotalTaps.textContent = `${live.totalTapsSoFar.toLocaleString()} taps`;
+    }
+    if (focusKeyTiles.length === analysis.keyCount) {
+      for (let lane = 0; lane < analysis.keyCount; lane++) {
+        const entry = focusKeyTiles[lane];
+        const isDown = Boolean(lastCurrentlyPressed && lastCurrentlyPressed[lane] === 1);
+        entry.tile.classList.toggle('active', isDown);
+        entry.countEl.textContent = String(live.laneCounts[lane] || 0);
+      }
+    }
+
+    // Live Hit Error / UR Bar (Right HUD)
+    drawFocusHitErrorBar(playbackTimeMs);
+  }
+
+  function clearFocusIdleTimer() {
+    if (focusIdleTimerId !== null) {
+      clearTimeout(focusIdleTimerId);
+      focusIdleTimerId = null;
+    }
+  }
+
+  function pokeFocusActivity() {
+    if (!isFocusMode || !el.focusControlBar) return;
+    el.focusControlBar.classList.remove('idle-dim');
+    clearFocusIdleTimer();
+    if (isPlaying) {
+      focusIdleTimerId = setTimeout(() => {
+        if (isFocusMode && isPlaying && el.focusControlBar) {
+          el.focusControlBar.classList.add('idle-dim');
+        }
+      }, FOCUS_IDLE_DIM_MS);
+    }
+  }
+
+  function syncFocusHeaderMeta() {
+    if (!parsedOsr || !analysis) return;
+    if (el.focusKeysBadge) el.focusKeysBadge.textContent = `${analysis.keyCount}K`;
+    if (el.focusModsBadge) el.focusModsBadge.textContent = parsedOsr.modList.join('');
+    if (el.focusMapTitle) {
+      el.focusMapTitle.textContent = parsedOsu
+        ? parsedOsu.title || parsedOsr.playerName
+        : `${parsedOsr.playerName} — Replay`;
+    }
+    if (el.focusMapDiff) {
+      el.focusMapDiff.textContent = parsedOsu && parsedOsu.version ? `[${parsedOsu.version}]` : '';
+    }
+    if (el.focusSrBadge) {
+      if (rosuContext && Number.isFinite(rosuContext.starRating)) {
+        el.focusSrBadge.textContent = `★ ${rosuContext.starRating.toFixed(2)}`;
+        el.focusSrBadge.classList.remove('hidden');
+      } else {
+        el.focusSrBadge.classList.add('hidden');
+      }
+    }
+  }
+
+  function enterFocusMode() {
+    if (isFocusMode || !analysis || !el.focusOverlay || !el.focusCanvasHost) return;
+    isFocusMode = true;
+
+    document.body.classList.add('focus-mode-active');
+    el.focusOverlay.classList.remove('hidden');
+
+    // Seamlessly move the single Replay Canvas into the full-height Focus center host
+    el.focusCanvasHost.appendChild(el.canvas);
+
+    syncFocusBgAndDim();
+    syncFocusHeaderMeta();
+    buildFocusKeyViewer();
+    syncScrubberUi();
+    syncAudioControlsUi();
+    syncInputToggleUi();
+
+    if (el.focusScrubber) {
+      el.focusScrubber.min = String(Math.round(minTimeMs));
+      el.focusScrubber.max = String(Math.round(maxTimeMs));
+      el.focusScrubber.value = String(Math.round(playbackTimeMs));
+    }
+    if (el.focusTimeTotal) el.focusTimeTotal.textContent = formatClock(maxTimeMs, true);
+    if (el.focusPlayBtnLabel) el.focusPlayBtnLabel.textContent = isPlaying ? 'Pause' : 'Play';
+    if (el.focusSpeedGroup) {
+      el.focusSpeedGroup.querySelectorAll('.seg-btn').forEach((b) => {
+        b.classList.toggle('active', Number(b.dataset.rate) === playbackRate);
+      });
+    }
+
+    // Request native Browser Fullscreen API gracefully (still works as 100vwx100vh overlay if declined)
+    if (document.fullscreenElement !== el.focusOverlay && el.focusOverlay.requestFullscreen) {
+      el.focusOverlay.requestFullscreen().catch(() => {});
+    }
+
+    pokeFocusActivity();
+    requestAnimationFrame(() => {
+      drawReplayCanvas();
+      updateLiveTelemetry(true);
+    });
+  }
+
+  function exitFocusMode() {
+    if (!isFocusMode) return;
+    isFocusMode = false;
+    clearFocusIdleTimer();
+
+    if (el.focusControlBar) el.focusControlBar.classList.remove('idle-dim');
+    document.body.classList.remove('focus-mode-active');
+    if (el.focusOverlay) el.focusOverlay.classList.add('hidden');
+
+    // Return Replay Canvas cleanly to normal viewer box
+    if (el.canvasBox && el.canvas && el.canvas.parentElement !== el.canvasBox) {
+      el.canvasBox.appendChild(el.canvas);
+    }
+
+    if (document.fullscreenElement === el.focusOverlay && document.exitFullscreen) {
+      document.exitFullscreen().catch(() => {});
+    }
+
+    requestAnimationFrame(() => {
+      drawReplayCanvas();
+      updateLiveTelemetry(true);
+    });
+  }
+
+  function toggleFocusMode() {
+    if (isFocusMode) exitFocusMode();
+    else enterFocusMode();
   }
 
   function buildReplayVerdict({
@@ -1956,7 +2933,8 @@
     ctx.clearRect(0, 0, width, height);
 
     const colors = getThemeColors();
-    const hasBg = drawBackgroundCover(ctx, width, height);
+    // In Focus Mode, full-screen blurred BG + BG Dim is rendered by #focusBgLayer / #focusBgDim
+    const hasBg = isFocusMode ? false : drawBackgroundCover(ctx, width, height);
     // When background image is visible, use dark-friendly neutral strokes inside the playfield
     const darkPlayfield = hasBg || !colors.isLight;
 
@@ -2005,10 +2983,11 @@
       if (inp.startTime > playbackTimeMs) break;
       if (inp.endTime >= playbackTimeMs) currentlyPressed[inp.lane] = 1;
     }
+    lastCurrentlyPressed = currentlyPressed;
 
-    // Playfield subtle backing when BG image is active so lanes stay crisp
-    if (hasBg) {
-      ctx.fillStyle = 'rgba(28, 23, 25, 0.58)';
+    // Playfield subtle backing when BG image is active or in Focus Mode so lanes stay crisp
+    if (hasBg || isFocusMode) {
+      ctx.fillStyle = isFocusMode ? 'rgba(28, 23, 25, 0.56)' : 'rgba(28, 23, 25, 0.58)';
       ctx.fillRect(startX - 8, 0, totalW + 16, height);
     }
 
@@ -2454,9 +3433,13 @@
   }
 
   function syncAudioControlsUi() {
+    const volText = prefs.audioMuted ? '0%' : `${prefs.audioVolume}%`;
     el.volumeSlider.value = String(prefs.audioVolume);
-    el.volumeVal.textContent = prefs.audioMuted ? '0%' : `${prefs.audioVolume}%`;
+    el.volumeVal.textContent = volText;
     el.audioMuteBtn.setAttribute('aria-pressed', String(prefs.audioMuted));
+    if (el.focusVolumeSlider) el.focusVolumeSlider.value = String(prefs.audioVolume);
+    if (el.focusVolumeVal) el.focusVolumeVal.textContent = volText;
+    if (el.focusAudioMuteBtn) el.focusAudioMuteBtn.setAttribute('aria-pressed', String(prefs.audioMuted));
     if (replayAudio) {
       replayAudio.volume = prefs.audioVolume / 100;
       replayAudio.muted = prefs.audioMuted;
@@ -2498,13 +3481,18 @@
     isPlaying = true;
     lastFrameWallMs = performance.now();
     el.playBtnLabel.textContent = 'Pause';
+    if (el.focusPlayBtnLabel) el.focusPlayBtnLabel.textContent = 'Pause';
     syncAudioToPlayback(true);
+    pokeFocusActivity();
     playbackRafId = requestAnimationFrame(playbackTick);
   }
 
   function pausePlayback() {
     isPlaying = false;
     el.playBtnLabel.textContent = 'Play';
+    if (el.focusPlayBtnLabel) el.focusPlayBtnLabel.textContent = 'Play';
+    clearFocusIdleTimer();
+    if (el.focusControlBar) el.focusControlBar.classList.remove('idle-dim');
     if (replayAudio) {
       replayAudio.pause();
     }
@@ -2513,6 +3501,7 @@
       playbackRafId = null;
     }
     drawReplayCanvas();
+    updateLiveTelemetry(true);
   }
 
   function togglePlayback() {
@@ -2550,6 +3539,7 @@
 
     syncScrubberUi();
     drawReplayCanvas();
+    updateLiveTelemetry(false);
     playbackRafId = requestAnimationFrame(playbackTick);
   }
 
@@ -2573,11 +3563,16 @@
       }
     }
     drawReplayCanvas();
+    updateLiveTelemetry(true);
   }
 
   function syncScrubberUi() {
-    el.scrubber.value = String(Math.round(playbackTimeMs));
-    el.timeCurrent.textContent = formatClock(playbackTimeMs, true);
+    const valStr = String(Math.round(playbackTimeMs));
+    const clkStr = formatClock(playbackTimeMs, true);
+    el.scrubber.value = valStr;
+    el.timeCurrent.textContent = clkStr;
+    if (el.focusScrubber) el.focusScrubber.value = valStr;
+    if (el.focusTimeCurrent) el.focusTimeCurrent.textContent = clkStr;
   }
 
   function formatClock(ms, withTenths = true) {
@@ -2618,10 +3613,18 @@
   }
 
   function syncInputToggleUi() {
-    if (!el.toggleInputBtn) return;
-    el.toggleInputBtn.textContent = prefs.showInputs ? 'Input: On' : 'Input: Off';
-    el.toggleInputBtn.setAttribute('aria-pressed', String(prefs.showInputs));
-    el.toggleInputBtn.classList.toggle('active', prefs.showInputs);
+    const label = prefs.showInputs ? 'Input: On' : 'Input: Off';
+    const pressed = String(prefs.showInputs);
+    if (el.toggleInputBtn) {
+      el.toggleInputBtn.textContent = label;
+      el.toggleInputBtn.setAttribute('aria-pressed', pressed);
+      el.toggleInputBtn.classList.toggle('active', prefs.showInputs);
+    }
+    if (el.focusToggleInputBtn) {
+      el.focusToggleInputBtn.textContent = label;
+      el.focusToggleInputBtn.setAttribute('aria-pressed', pressed);
+      el.focusToggleInputBtn.classList.toggle('active', prefs.showInputs);
+    }
   }
 
   function applyCanvasHeight(heightPx) {
@@ -2650,6 +3653,11 @@
     el.scrubber.min = String(Math.round(minTimeMs));
     el.scrubber.max = String(Math.round(maxTimeMs));
     el.timeTotal.textContent = formatClock(maxTimeMs, true);
+    if (el.focusScrubber) {
+      el.focusScrubber.min = String(Math.round(minTimeMs));
+      el.focusScrubber.max = String(Math.round(maxTimeMs));
+    }
+    if (el.focusTimeTotal) el.focusTimeTotal.textContent = formatClock(maxTimeMs, true);
 
     if (resetPosition) {
       pausePlayback();
@@ -2769,7 +3777,16 @@
 
     renderReplayKpsChart();
     renderReplayPerKey();
-    requestAnimationFrame(() => drawReplayCanvas());
+    syncFocusHeaderMeta();
+    if (isFocusMode) {
+      buildFocusKeyViewer();
+      syncFocusBgAndDim();
+    }
+    computeRosuForCurrentReplay();
+    requestAnimationFrame(() => {
+      drawReplayCanvas();
+      updateLiveTelemetry(true);
+    });
   }
 
   function computeManiaScoreSummary(osr) {
@@ -3491,8 +4508,12 @@
   }
 
   function clearFiles() {
+    exitFocusMode();
     pausePlayback();
     revokeMediaAssets();
+    rosuCalcGen += 1;
+    freeRosuContext();
+    hideSrAndPpUi();
     parsedOsr = null;
     parsedOsu = null;
     oszContext = null;
@@ -3618,16 +4639,32 @@
     if (tag === 'INPUT' && e.target.type !== 'range') return;
     if (tag === 'TEXTAREA' || tag === 'SELECT') return;
 
+    if (e.code === 'Escape' && isFocusMode) {
+      e.preventDefault();
+      exitFocusMode();
+      return;
+    }
+
+    if (e.code === 'KeyF') {
+      e.preventDefault();
+      if (e.repeat) return;
+      toggleFocusMode();
+      return;
+    }
+
     if (e.code === 'Space') {
       e.preventDefault();
       if (e.repeat) return;
       togglePlayback();
+      pokeFocusActivity();
     } else if (e.code === 'ArrowLeft') {
       e.preventDefault();
       seekTo(playbackTimeMs - 5000);
+      pokeFocusActivity();
     } else if (e.code === 'ArrowRight') {
       e.preventDefault();
       seekTo(playbackTimeMs + 5000);
+      pokeFocusActivity();
     }
   }
 
@@ -3696,12 +4733,55 @@
       clearOskSkin(true);
     });
 
-    el.toggleInputBtn.addEventListener('click', () => {
-      el.toggleInputBtn.blur();
+    const toggleInputsOverlay = () => {
       prefs.showInputs = !prefs.showInputs;
       saveReplayPrefs();
       syncInputToggleUi();
       drawReplayCanvas();
+    };
+
+    el.toggleInputBtn.addEventListener('click', () => {
+      el.toggleInputBtn.blur();
+      toggleInputsOverlay();
+    });
+
+    if (el.focusToggleInputBtn) {
+      el.focusToggleInputBtn.addEventListener('click', () => {
+        el.focusToggleInputBtn.blur();
+        toggleInputsOverlay();
+      });
+    }
+
+    if (el.focusBtn) {
+      el.focusBtn.addEventListener('click', () => {
+        el.focusBtn.blur();
+        enterFocusMode();
+      });
+    }
+
+    if (el.focusExitTopBtn) {
+      el.focusExitTopBtn.addEventListener('click', () => {
+        el.focusExitTopBtn.blur();
+        exitFocusMode();
+      });
+    }
+
+    if (el.focusExitBtn) {
+      el.focusExitBtn.addEventListener('click', () => {
+        el.focusExitBtn.blur();
+        exitFocusMode();
+      });
+    }
+
+    if (el.focusOverlay) {
+      el.focusOverlay.addEventListener('mousemove', pokeFocusActivity);
+      el.focusOverlay.addEventListener('pointerdown', pokeFocusActivity);
+    }
+
+    document.addEventListener('fullscreenchange', () => {
+      if (isFocusMode && document.fullscreenElement !== el.focusOverlay) {
+        exitFocusMode();
+      }
     });
 
     el.keyOverrideGroup.addEventListener('click', (e) => {
@@ -3802,56 +4882,106 @@
       prefs.bgDim = clampNum(el.bgDimSlider.value, 0, 100, 80);
       el.bgDimVal.textContent = `${prefs.bgDim}%`;
       saveReplayPrefs();
+      syncFocusBgAndDim();
       drawReplayCanvas();
     });
     el.bgDimSlider.addEventListener('change', () => el.bgDimSlider.blur());
 
-    // Audio Volume & Mute
-    el.audioMuteBtn.addEventListener('click', () => {
-      el.audioMuteBtn.blur();
+    // Audio Volume & Mute (Normal + Focus Mode synced)
+    const toggleAudioMute = () => {
       prefs.audioMuted = !prefs.audioMuted;
       saveReplayPrefs();
       syncAudioControlsUi();
-    });
+    };
 
-    el.volumeSlider.addEventListener('input', () => {
-      prefs.audioVolume = clampNum(el.volumeSlider.value, 0, 100, 50);
+    const handleVolumeInput = (val) => {
+      prefs.audioVolume = clampNum(val, 0, 100, 50);
       if (prefs.audioVolume > 0 && prefs.audioMuted) {
         prefs.audioMuted = false;
       }
       saveReplayPrefs();
       syncAudioControlsUi();
+    };
+
+    el.audioMuteBtn.addEventListener('click', () => {
+      el.audioMuteBtn.blur();
+      toggleAudioMute();
     });
+
+    if (el.focusAudioMuteBtn) {
+      el.focusAudioMuteBtn.addEventListener('click', () => {
+        el.focusAudioMuteBtn.blur();
+        toggleAudioMute();
+      });
+    }
+
+    el.volumeSlider.addEventListener('input', () => handleVolumeInput(el.volumeSlider.value));
     el.volumeSlider.addEventListener('change', () => el.volumeSlider.blur());
+
+    if (el.focusVolumeSlider) {
+      el.focusVolumeSlider.addEventListener('input', () => handleVolumeInput(el.focusVolumeSlider.value));
+      el.focusVolumeSlider.addEventListener('change', () => el.focusVolumeSlider.blur());
+    }
 
     el.playBtn.addEventListener('click', () => {
       el.playBtn.blur();
       togglePlayback();
     });
 
+    if (el.focusPlayBtn) {
+      el.focusPlayBtn.addEventListener('click', () => {
+        el.focusPlayBtn.blur();
+        togglePlayback();
+      });
+    }
+
     el.backBtn.addEventListener('click', () => {
       el.backBtn.blur();
       seekTo(playbackTimeMs - 5000);
     });
+
+    if (el.focusBackBtn) {
+      el.focusBackBtn.addEventListener('click', () => {
+        el.focusBackBtn.blur();
+        seekTo(playbackTimeMs - 5000);
+      });
+    }
 
     el.fwdBtn.addEventListener('click', () => {
       el.fwdBtn.blur();
       seekTo(playbackTimeMs + 5000);
     });
 
+    if (el.focusFwdBtn) {
+      el.focusFwdBtn.addEventListener('click', () => {
+        el.focusFwdBtn.blur();
+        seekTo(playbackTimeMs + 5000);
+      });
+    }
+
     el.scrubber.addEventListener('input', () => {
       seekTo(Number(el.scrubber.value));
     });
     el.scrubber.addEventListener('change', () => el.scrubber.blur());
 
-    el.speedGroup.addEventListener('click', (e) => {
-      const btn = e.target.closest('.seg-btn');
-      if (!btn) return;
-      btn.blur();
-      playbackRate = Number(btn.dataset.rate) || 1.0;
+    if (el.focusScrubber) {
+      el.focusScrubber.addEventListener('input', () => {
+        seekTo(Number(el.focusScrubber.value));
+        pokeFocusActivity();
+      });
+      el.focusScrubber.addEventListener('change', () => el.focusScrubber.blur());
+    }
+
+    const applyPlaybackSpeed = (rateVal) => {
+      playbackRate = Number(rateVal) || 1.0;
       el.speedGroup.querySelectorAll('.seg-btn').forEach((b) => {
         b.classList.toggle('active', Number(b.dataset.rate) === playbackRate);
       });
+      if (el.focusSpeedGroup) {
+        el.focusSpeedGroup.querySelectorAll('.seg-btn').forEach((b) => {
+          b.classList.toggle('active', Number(b.dataset.rate) === playbackRate);
+        });
+      }
       if (replayAudio) {
         try {
           replayAudio.playbackRate = getEffectiveRate();
@@ -3860,7 +4990,23 @@
         }
       }
       drawReplayCanvas();
+    };
+
+    el.speedGroup.addEventListener('click', (e) => {
+      const btn = e.target.closest('.seg-btn');
+      if (!btn) return;
+      btn.blur();
+      applyPlaybackSpeed(btn.dataset.rate);
     });
+
+    if (el.focusSpeedGroup) {
+      el.focusSpeedGroup.addEventListener('click', (e) => {
+        const btn = e.target.closest('.seg-btn');
+        if (!btn) return;
+        btn.blur();
+        applyPlaybackSpeed(btn.dataset.rate);
+      });
+    }
 
     el.peakJumpBadge.addEventListener('click', () => {
       if (!analysis) return;
@@ -3871,6 +5017,9 @@
     window.addEventListener('resize', () => {
       if (isActiveMode && analysis) {
         drawReplayCanvas();
+        if (isFocusMode) {
+          drawFocusHitErrorBar(playbackTimeMs);
+        }
       }
     });
   }
@@ -3890,6 +5039,7 @@
     setActive(active) {
       isActiveMode = Boolean(active);
       if (!isActiveMode) {
+        exitFocusMode();
         pausePlayback();
       } else if (analysis) {
         requestAnimationFrame(() => drawReplayCanvas());

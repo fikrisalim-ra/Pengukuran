@@ -549,6 +549,7 @@
                   <div class="hero-top-tags mono">
                     <span id="replayKeysBadge" class="hero-tag tag-keys">4K</span>
                     <span id="replayModsBadge" class="hero-tag tag-mods">NoMod</span>
+                    <span id="replaySrBadge" class="hero-tag tag-sr hidden" title="Official osu!mania Star Rating (rosu-pp-js WASM)">★ 0.00</span>
                     <span id="replayOsuBadge" class="hero-tag tag-source hidden">.osu</span>
                   </div>
 
@@ -627,6 +628,22 @@
                   title="Tampilkan atau sembunyikan overlay input (.osr)"
                 >
                   Input: On
+                </button>
+
+                <button
+                  id="replayFocusBtn"
+                  class="primary-btn focus-enter-btn"
+                  type="button"
+                  title="Buka Focus Mode layar penuh dengan Observational HUD (Shortcut: F)"
+                >
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <polyline points="15 3 21 3 21 9"></polyline>
+                    <polyline points="9 21 3 21 3 15"></polyline>
+                    <line x1="21" y1="3" x2="14" y2="10"></line>
+                    <line x1="3" y1="21" x2="10" y2="14"></line>
+                  </svg>
+                  <span>Focus Mode</span>
+                  <kbd>F</kbd>
                 </button>
 
                 <div id="replayKeyOverrideWrap" class="replay-key-override">
@@ -716,7 +733,10 @@
                   <i class="legend-swatch-ribbon ribbon-right" aria-hidden="true"></i>Input Kanan (.osr)
                 </span>
               </div>
-              <span class="rebind-hint">Shortcut: <kbd>Space</kbd> Play/Pause · <kbd>←</kbd>/<kbd>→</kbd> ±5s</span>
+              <div class="replay-legend-right">
+                <span id="replayLivePpInline" class="live-pp-pill mono hidden" title="Live PP pada detik replay saat ini (rosu-pp-js WASM)">Live PP: —</span>
+                <span class="rebind-hint">Shortcut: <kbd>Space</kbd> Play · <kbd>←</kbd>/<kbd>→</kbd> ±5s · <kbd>F</kbd> Focus</span>
+              </div>
             </div>
 
             <!-- Resizable Replay Canvas Stage -->
@@ -832,6 +852,14 @@
                         <span class="info-tip" tabindex="0" data-tip="Perbandingan MAX (300g) terhadap 300 pada replay asli.">ⓘ</span>
                       </span>
                       <span id="repStatMaRatio" class="score-ma-val mono">—</span>
+                    </div>
+                    <div id="repPpBlock" class="score-pp-block hidden">
+                      <span class="control-label">
+                        Performance
+                        <span class="info-tip" tabindex="0" data-tip="Dihitung client-side dengan rosu-pp-js (WASM) berdasarkan judgment .osr dan mods beatmap.">ⓘ</span>
+                      </span>
+                      <span id="repStatPp" class="score-pp-val mono">— pp</span>
+                      <span id="repStatIfFcPp" class="score-pp-sub mono">If-FC: —</span>
                     </div>
                   </div>
 
@@ -1286,6 +1314,220 @@
     </footer>
   </div>
 
+  <!-- Fullscreen / Focus Mode Observational HUD (Replay Analyzer) -->
+  <div id="replayFocusOverlay" class="focus-overlay hidden" role="dialog" aria-modal="true" aria-label="Focus Mode Replay Viewer">
+    <div id="focusBgLayer" class="focus-bg-layer" aria-hidden="true"></div>
+    <div id="focusBgDim" class="focus-bg-dim" aria-hidden="true"></div>
+
+    <div class="focus-hud-shell">
+      <!-- Top-Center Observational Bar -->
+      <header class="focus-topbar">
+        <div class="focus-map-meta">
+          <div class="focus-map-tags mono">
+            <span id="focusKeysBadge" class="hero-tag tag-keys">4K</span>
+            <span id="focusModsBadge" class="hero-tag tag-mods">NoMod</span>
+            <span id="focusSrBadge" class="hero-tag tag-sr hidden">★ 0.00</span>
+          </div>
+          <div class="focus-map-titles">
+            <strong id="focusMapTitle" class="focus-map-title">Replay</strong>
+            <span id="focusMapDiff" class="focus-map-diff mono"></span>
+          </div>
+        </div>
+
+        <div class="focus-top-center">
+          <span id="focusLiveAcc" class="focus-live-acc mono">100.00%</span>
+          <span id="focusTimeProgress" class="focus-time-progress mono">0:00 / 0:00</span>
+        </div>
+
+        <div class="focus-top-right">
+          <button id="focusExitTopBtn" class="ghost-btn focus-exit-btn" type="button" title="Keluar Focus Mode (Esc atau F)">
+            <span>Keluar</span>
+            <kbd>Esc</kbd>
+          </button>
+        </div>
+      </header>
+
+      <!-- 3-Column Observational Stage -->
+      <div class="focus-stage-grid">
+        <!-- Left Panel: Live Performance -->
+        <aside class="focus-side-col focus-col-left" aria-label="Live Performance HUD">
+          <div class="focus-hud-card focus-combo-card">
+            <span class="focus-card-label">Live Combo</span>
+            <div class="focus-combo-row">
+              <strong id="focusLiveCombo" class="focus-big-num mono">0x</strong>
+              <span id="focusMaxCombo" class="focus-sub-chip mono">Max 0x</span>
+            </div>
+          </div>
+
+          <div class="focus-hud-card focus-pp-card">
+            <span class="focus-card-label">Live Performance</span>
+            <strong id="focusLivePp" class="focus-pp-num mono">— pp</strong>
+            <span id="focusIfFcPp" class="focus-pp-iffc mono">If-FC: —</span>
+          </div>
+
+          <div class="focus-hud-card focus-kps-card">
+            <span class="focus-card-label">Live Speed (1.0s)</span>
+            <div class="focus-kps-row">
+              <strong id="focusLiveKps" class="focus-mid-num mono">0.0</strong>
+              <span class="focus-unit mono">KPS</span>
+            </div>
+            <div class="focus-kps-split mono">
+              <span id="focusLiveKpsLeft" class="lcv-left">L 0.0</span>
+              <span class="lcv-sep">·</span>
+              <span id="focusLiveKpsRight" class="lcv-right">R 0.0</span>
+            </div>
+          </div>
+
+          <div class="focus-hud-card focus-judge-card">
+            <span class="focus-card-label">Live Judgments</span>
+            <div class="focus-judge-grid">
+              <div class="focus-judge-row judge-max">
+                <span class="judge-name">MAX</span>
+                <strong id="focusJudgeMax" class="mono">0</strong>
+              </div>
+              <div class="focus-judge-row judge-300">
+                <span class="judge-name">300</span>
+                <strong id="focusJudge300" class="mono">0</strong>
+              </div>
+              <div class="focus-judge-row judge-200">
+                <span class="judge-name">200</span>
+                <strong id="focusJudge200" class="mono">0</strong>
+              </div>
+              <div class="focus-judge-row judge-100">
+                <span class="judge-name">100</span>
+                <strong id="focusJudge100" class="mono">0</strong>
+              </div>
+              <div class="focus-judge-row judge-50">
+                <span class="judge-name">50</span>
+                <strong id="focusJudge50" class="mono">0</strong>
+              </div>
+              <div class="focus-judge-row judge-miss">
+                <span class="judge-name">Miss</span>
+                <strong id="focusJudgeMiss" class="mono">0</strong>
+              </div>
+            </div>
+          </div>
+        </aside>
+
+        <!-- Center Column: Full-Height Replay Canvas Host -->
+        <div id="focusCanvasHost" class="focus-col-center" aria-label="Playfield Replay Layar Penuh"></div>
+
+        <!-- Right Panel: Hand & Input Observation -->
+        <aside class="focus-side-col focus-col-right" aria-label="Observasi Tangan dan Input">
+          <div class="focus-hud-card focus-keys-card">
+            <div class="focus-card-head">
+              <span class="focus-card-label">Live Key Viewer</span>
+              <span id="focusTotalTaps" class="focus-sub-chip mono">0 taps</span>
+            </div>
+            <div id="focusKeyViewer" class="focus-key-viewer">
+              <!-- Populated dynamically per keyCount -->
+            </div>
+          </div>
+
+          <div class="focus-hud-card focus-ur-card">
+            <div class="focus-card-head">
+              <span class="focus-card-label">Live Hit Error / UR</span>
+              <span id="focusLiveUr" class="focus-sub-chip mono">UR —</span>
+            </div>
+            <div class="focus-hiterr-canvas-wrap">
+              <canvas id="focusHitErrorCanvas" aria-label="Live Hit Error Bar"></canvas>
+              <div id="focusHitErrorEmpty" class="focus-hiterr-empty hidden">Upload .osu / .osz untuk Hit Error Bar</div>
+            </div>
+            <div class="focus-hiterr-footer mono">
+              <span class="err-early-lbl">← Early</span>
+              <span id="focusLiveAvgErr" class="err-avg-val">0.0ms</span>
+              <span class="err-late-lbl">Late →</span>
+            </div>
+          </div>
+        </aside>
+      </div>
+
+      <!-- Bottom Control Bar (Auto-Dim + Extra-Wide Scrubber) -->
+      <footer id="focusControlBar" class="focus-control-bar">
+        <div class="focus-scrubber-row">
+          <span id="focusTimeCurrent" class="mono time-code">0:00.0</span>
+          <input
+            id="focusScrubber"
+            type="range"
+            min="0"
+            max="1000"
+            step="10"
+            value="0"
+            aria-label="Timeline scrubber lebar Focus Mode"
+          />
+          <span id="focusTimeTotal" class="mono time-code">0:00.0</span>
+        </div>
+
+        <div class="focus-controls-row">
+          <div class="focus-controls-left">
+            <div class="playback-transport">
+              <button id="focusBackBtn" class="ghost-btn mono" type="button" title="Mundur 5 detik (←)">-5s</button>
+              <button id="focusPlayBtn" class="primary-btn" type="button" title="Play / Pause (Space)">
+                <span id="focusPlayBtnLabel">Play</span>
+              </button>
+              <button id="focusFwdBtn" class="ghost-btn mono" type="button" title="Maju 5 detik (→)">+5s</button>
+            </div>
+
+            <div id="focusSpeedGroup" class="segmented" role="radiogroup" aria-label="Kecepatan playback Focus Mode">
+              <button type="button" class="seg-btn" data-rate="0.25">0.25x</button>
+              <button type="button" class="seg-btn" data-rate="0.5">0.5x</button>
+              <button type="button" class="seg-btn" data-rate="0.75">0.75x</button>
+              <button type="button" class="seg-btn active" data-rate="1">1.0x</button>
+            </div>
+          </div>
+
+          <div class="focus-controls-right">
+            <div id="focusAudioControls" class="replay-audio-controls hidden">
+              <button
+                id="focusAudioMuteBtn"
+                class="icon-btn icon-btn-sm"
+                type="button"
+                aria-pressed="false"
+                aria-label="Mute atau unmute lagu beatmap"
+                title="Mute / Unmute Lagu"
+              >
+                <svg class="audio-ic-on" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+                  <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+                </svg>
+                <svg class="audio-ic-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+                  <line x1="23" y1="9" x2="17" y2="15"></line>
+                  <line x1="17" y1="9" x2="23" y2="15"></line>
+                </svg>
+              </button>
+              <input
+                id="focusVolumeSlider"
+                type="range"
+                min="0"
+                max="100"
+                step="2"
+                value="50"
+                aria-label="Volume lagu Focus Mode"
+              />
+              <span id="focusVolumeVal" class="mono audio-vol-label">50%</span>
+            </div>
+
+            <button
+              id="focusToggleInputBtn"
+              class="ghost-btn active"
+              type="button"
+              aria-pressed="true"
+              title="Tampilkan atau sembunyikan overlay input (.osr)"
+            >
+              Input: On
+            </button>
+
+            <button id="focusExitBtn" class="ghost-btn focus-exit-btn" type="button" title="Keluar Focus Mode (Esc / F)">
+              <span>Keluar Focus</span>
+              <kbd>F</kbd>
+            </button>
+          </div>
+        </div>
+      </footer>
+    </div>
+  </div>
+
   <!-- Panduan & Glosarium Modal -->
   <div id="guideModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="guideModalTitle">
     <div class="modal-card">
@@ -1319,6 +1561,7 @@
             <div class="shortcut-item"><kbd>Esc</kbd> / <kbd>Tab</kbd> / <kbd>`</kbd><span>Reset / Retry cepat (Time, Clicks, LN)</span></div>
             <div class="shortcut-item"><kbd>Space</kbd><span>Play / Pause di Replay Viewer</span></div>
             <div class="shortcut-item"><kbd>←</kbd> / <kbd>→</kbd><span>Lompat mundur -5s / maju +5s di Replay</span></div>
+            <div class="shortcut-item"><kbd>F</kbd> / <kbd>Esc</kbd><span>Masuk &amp; keluar Focus Mode (Fullscreen HUD)</span></div>
             <div class="shortcut-item"><kbd>Klik Grafik</kbd><span>Langsung lompat ke detik tersebut di Replay</span></div>
           </div>
         </div>
