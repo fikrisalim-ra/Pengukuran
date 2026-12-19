@@ -1832,25 +1832,24 @@
      ======================================================================== */
   function getThemeColors() {
     const s = getComputedStyle(document.documentElement);
-    const isLight = document.documentElement.getAttribute('data-theme') === 'light';
     return {
-      left: s.getPropertyValue('--left-color').trim() || '#06b6d4',
-      right: s.getPropertyValue('--right-color').trim() || '#a855f7',
-      center: s.getPropertyValue('--center-color').trim() || '#f59e0b',
-      // High-contrast vivid colors for .osr player input overlay
-      inputLeft: isLight ? '#0284c7' : '#00e5ff',
-      inputRight: isLight ? '#a21caf' : '#e040fb',
-      inputCenter: isLight ? '#d97706' : '#fbbf24',
-      ok: s.getPropertyValue('--ok-color').trim() || '#10b981',
-      warn: s.getPropertyValue('--warn-color').trim() || '#f59e0b',
-      danger: s.getPropertyValue('--danger-color').trim() || '#ef4444',
-      grid: s.getPropertyValue('--chart-grid').trim() || 'rgba(148,163,184,0.12)',
-      tick: s.getPropertyValue('--chart-tick').trim() || '#94a3b8',
-      text: s.getPropertyValue('--text').trim() || '#eef2f7',
-      surface: s.getPropertyValue('--surface').trim() || '#121620',
-      stageBg: s.getPropertyValue('--stage-bg').trim() || '#0a0d14',
-      judgmentLine: s.getPropertyValue('--judgment-line').trim() || 'rgba(238,242,247,0.55)',
-      isLight,
+      left: s.getPropertyValue('--left-color').trim() || '#5cc8ff',
+      right: s.getPropertyValue('--right-color').trim() || '#d57bff',
+      center: s.getPropertyValue('--center-color').trim() || '#f2c94c',
+      // Crisp osu! Dark Slate accents for .osr player input overlay
+      inputLeft: '#66ccff',
+      inputRight: '#d57bff',
+      inputCenter: '#f2c94c',
+      ok: s.getPropertyValue('--ok-color').trim() || '#6fcf97',
+      warn: s.getPropertyValue('--warn-color').trim() || '#f2c94c',
+      danger: s.getPropertyValue('--danger-color').trim() || '#eb5757',
+      grid: s.getPropertyValue('--chart-grid').trim() || 'rgba(255,255,255,0.08)',
+      tick: s.getPropertyValue('--chart-tick').trim() || '#9aa4b2',
+      text: s.getPropertyValue('--text').trim() || '#f0f2f5',
+      surface: s.getPropertyValue('--surface').trim() || '#22262b',
+      stageBg: s.getPropertyValue('--stage-bg').trim() || '#171a1e',
+      judgmentLine: s.getPropertyValue('--judgment-line').trim() || 'rgba(240,242,245,0.52)',
+      isLight: false,
     };
   }
 
@@ -1927,7 +1926,7 @@
     // Apply BG Dim overlay (0% to 100%)
     const dimAlpha = Math.max(0, Math.min(1, prefs.bgDim / 100));
     if (dimAlpha > 0) {
-      ctx.fillStyle = `rgba(6, 9, 15, ${dimAlpha.toFixed(2)})`;
+      ctx.fillStyle = `rgba(26, 29, 33, ${dimAlpha.toFixed(2)})`;
       ctx.fillRect(0, 0, width, height);
     }
 
@@ -2009,7 +2008,7 @@
 
     // Playfield subtle backing when BG image is active so lanes stay crisp
     if (hasBg) {
-      ctx.fillStyle = 'rgba(8, 11, 18, 0.5)';
+      ctx.fillStyle = 'rgba(23, 26, 30, 0.56)';
       ctx.fillRect(startX - 8, 0, totalW + 16, height);
     }
 
@@ -2328,18 +2327,14 @@
         const pw = isCircle ? Math.max(5.5, circleRadius * 0.44) : Math.max(6, laneW * 0.24);
         const px = cx - pw / 2;
 
-        // Solid vivid neon ribbon with subtle glow
-        ctx.save();
-        ctx.shadowColor = ribbonColor;
-        ctx.shadowBlur = darkPlayfield ? 7 : 4;
+        // Crisp flat ribbon without neon glow
         drawRoundedRect(ctx, px, topY, pw, barH, 3);
-        ctx.fillStyle = hexToRgba(ribbonColor, 0.92);
+        ctx.fillStyle = hexToRgba(ribbonColor, 0.94);
         ctx.fill();
-        ctx.restore();
 
-        // Crisp subtle border on ribbon
+        // Subtle dark border on ribbon for edge separation
         drawRoundedRect(ctx, px, topY, pw, barH, 3);
-        ctx.strokeStyle = inp.droppedLn ? '#ffffff' : 'rgba(15, 23, 42, 0.45)';
+        ctx.strokeStyle = inp.droppedLn ? '#ffffff' : 'rgba(26, 29, 33, 0.6)';
         ctx.lineWidth = 1;
         ctx.stroke();
 
@@ -3363,7 +3358,7 @@
               pointStyle: 'circle',
               boxWidth: 8,
               padding: 14,
-              font: { family: "'Inter', sans-serif", size: 12, weight: '600' },
+              font: { family: "'Plus Jakarta Sans', sans-serif", size: 12, weight: '600' },
             },
           },
           tooltip: {
@@ -3403,7 +3398,7 @@
               display: true,
               text: 'KPS',
               color: colors.tick,
-              font: { family: "'Inter', sans-serif", size: 11, weight: '600' },
+              font: { family: "'Plus Jakarta Sans', sans-serif", size: 11, weight: '600' },
             },
           },
         },
@@ -3899,11 +3894,6 @@
       } else if (analysis) {
         requestAnimationFrame(() => drawReplayCanvas());
       }
-    },
-    onThemeChanged() {
-      if (!analysis) return;
-      drawReplayCanvas();
-      renderReplayKpsChart();
     },
     onCenterAssignChanged() {
       if (parsedOsr) {

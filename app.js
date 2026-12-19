@@ -109,7 +109,6 @@
      DOM Elements
      ======================================================================== */
   const el = {
-    html: document.documentElement,
     guideBtn: document.getElementById('guideBtn'),
     guideModal: document.getElementById('guideModal'),
     guideCloseBtn: document.getElementById('guideCloseBtn'),
@@ -118,8 +117,6 @@
     guideTabGlossary: document.getElementById('guideTabGlossary'),
     soundToggle: document.getElementById('soundToggle'),
     soundLabel: document.getElementById('soundLabel'),
-    themeToggle: document.getElementById('themeToggle'),
-    themeLabel: document.getElementById('themeLabel'),
 
     keyModeControlGroup: document.getElementById('keyModeControlGroup'),
     keyModeGroup: document.getElementById('keyModeGroup'),
@@ -375,13 +372,7 @@
   }
 
   function loadConfig() {
-    const prefersLight =
-      typeof window !== 'undefined' &&
-      window.matchMedia &&
-      window.matchMedia('(prefers-color-scheme: light)').matches;
-
     const fallback = {
-      theme: prefersLight ? 'light' : 'dark',
       soundEnabled: true,
       keyMode: 4,
       testType: 'time', // 'time' | 'clicks' | 'ln'
@@ -418,7 +409,6 @@
       }
 
       return {
-        theme: parsed.theme === 'light' || parsed.theme === 'dark' ? parsed.theme : fallback.theme,
         soundEnabled: typeof parsed.soundEnabled === 'boolean' ? parsed.soundEnabled : fallback.soundEnabled,
         keyMode: [4, 5, 6, 7, 8].includes(parsed.keyMode) ? parsed.keyMode : fallback.keyMode,
         testType: ['time', 'clicks', 'ln', 'replay'].includes(parsed.testType)
@@ -563,23 +553,8 @@
   }
 
   /* ========================================================================
-     Theme & Audio Toggle Handling
+     Audio Toggle Handling
      ======================================================================== */
-  function applyTheme(theme) {
-    config.theme = theme;
-    el.html.setAttribute('data-theme', theme);
-    el.themeLabel.textContent = theme === 'dark' ? 'Dark' : 'Light';
-    saveConfig();
-    drawLiveKpsCanvas();
-    drawStageCanvas(performance.now());
-    if (lastResult) {
-      renderResultChart(lastResult);
-    }
-    if (window.PengukuranReplay) {
-      window.PengukuranReplay.onThemeChanged();
-    }
-  }
-
   function applySoundSetting(enabled) {
     config.soundEnabled = Boolean(enabled);
     el.soundToggle.setAttribute('aria-pressed', String(config.soundEnabled));
@@ -1154,7 +1129,7 @@
     // Idle instruction overlay inside Receptor Lane
     if (appState === 'idle') {
       ctx.fillStyle = colors.textMuted;
-      ctx.font = '600 13px "Inter", sans-serif';
+      ctx.font = '600 13px "Plus Jakarta Sans", sans-serif';
       ctx.textAlign = 'center';
       ctx.fillText('Tekan tombol keybind mana saja untuk mulai simulasi LN', width / 2, height / 2 - 14);
       ctx.fillStyle = colors.tick;
@@ -2598,19 +2573,19 @@
   function getThemeColors() {
     const style = getComputedStyle(document.documentElement);
     return {
-      left: style.getPropertyValue('--left-color').trim() || '#06b6d4',
-      right: style.getPropertyValue('--right-color').trim() || '#a855f7',
-      center: style.getPropertyValue('--center-color').trim() || '#f59e0b',
-      ok: style.getPropertyValue('--ok-color').trim() || '#10b981',
-      warn: style.getPropertyValue('--warn-color').trim() || '#f59e0b',
-      danger: style.getPropertyValue('--danger-color').trim() || '#ef4444',
-      grid: style.getPropertyValue('--chart-grid').trim() || 'rgba(148,163,184,0.12)',
-      tick: style.getPropertyValue('--chart-tick').trim() || '#94a3b8',
-      text: style.getPropertyValue('--text').trim() || '#eef2f7',
-      textMuted: style.getPropertyValue('--text-muted').trim() || '#94a3b8',
-      surface: style.getPropertyValue('--surface').trim() || '#121620',
-      stageBg: style.getPropertyValue('--stage-bg').trim() || '#0a0d14',
-      judgmentLine: style.getPropertyValue('--judgment-line').trim() || 'rgba(238,242,247,0.55)',
+      left: style.getPropertyValue('--left-color').trim() || '#5cc8ff',
+      right: style.getPropertyValue('--right-color').trim() || '#d57bff',
+      center: style.getPropertyValue('--center-color').trim() || '#f2c94c',
+      ok: style.getPropertyValue('--ok-color').trim() || '#6fcf97',
+      warn: style.getPropertyValue('--warn-color').trim() || '#f2c94c',
+      danger: style.getPropertyValue('--danger-color').trim() || '#eb5757',
+      grid: style.getPropertyValue('--chart-grid').trim() || 'rgba(255,255,255,0.08)',
+      tick: style.getPropertyValue('--chart-tick').trim() || '#9aa4b2',
+      text: style.getPropertyValue('--text').trim() || '#f0f2f5',
+      textMuted: style.getPropertyValue('--text-muted').trim() || '#9aa4b2',
+      surface: style.getPropertyValue('--surface').trim() || '#22262b',
+      stageBg: style.getPropertyValue('--stage-bg').trim() || '#171a1e',
+      judgmentLine: style.getPropertyValue('--judgment-line').trim() || 'rgba(240,242,245,0.52)',
     };
   }
 
@@ -2702,7 +2677,7 @@
                 pointStyle: 'circle',
                 boxWidth: 8,
                 padding: 14,
-                font: { family: "'Inter', sans-serif", size: 12, weight: '600' },
+                font: { family: "'Plus Jakarta Sans', sans-serif", size: 12, weight: '600' },
               },
             },
             tooltip: {
@@ -2745,7 +2720,7 @@
                 display: true,
                 text: 'Offset (ms)',
                 color: colors.tick,
-                font: { family: "'Inter', sans-serif", size: 11, weight: '600' },
+                font: { family: "'Plus Jakarta Sans', sans-serif", size: 11, weight: '600' },
               },
             },
           },
@@ -2805,7 +2780,7 @@
               pointStyle: 'circle',
               boxWidth: 8,
               padding: 16,
-              font: { family: "'Inter', sans-serif", size: 12, weight: '600' },
+              font: { family: "'Plus Jakarta Sans', sans-serif", size: 12, weight: '600' },
             },
           },
           tooltip: {
@@ -2843,7 +2818,7 @@
               display: true,
               text: unitLabel,
               color: colors.tick,
-              font: { family: "'Inter', sans-serif", size: 11, weight: '600' },
+              font: { family: "'Plus Jakarta Sans', sans-serif", size: 11, weight: '600' },
             },
           },
         },
@@ -3189,11 +3164,6 @@
       }
     });
 
-    el.themeToggle.addEventListener('click', () => {
-      el.themeToggle.blur();
-      applyTheme(config.theme === 'dark' ? 'light' : 'dark');
-    });
-
     el.keyModeGroup.addEventListener('click', (e) => {
       const btn = e.target.closest('.seg-btn');
       if (!btn) return;
@@ -3470,7 +3440,6 @@
       });
     }
     setupCollapsibleCards();
-    applyTheme(config.theme);
     applySoundSetting(config.soundEnabled);
     setupStageResizeHandle();
     renderControls();
