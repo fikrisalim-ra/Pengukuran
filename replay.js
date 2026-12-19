@@ -1835,20 +1835,20 @@
     return {
       left: s.getPropertyValue('--left-color').trim() || '#5cc8ff',
       right: s.getPropertyValue('--right-color').trim() || '#d57bff',
-      center: s.getPropertyValue('--center-color').trim() || '#f2c94c',
-      // Crisp osu! Dark Slate accents for .osr player input overlay
+      center: s.getPropertyValue('--center-color').trim() || '#ffcc22',
+      // Crisp high-contrast accents for .osr player input overlay on osu! plum stage
       inputLeft: '#66ccff',
       inputRight: '#d57bff',
-      inputCenter: '#f2c94c',
-      ok: s.getPropertyValue('--ok-color').trim() || '#6fcf97',
-      warn: s.getPropertyValue('--warn-color').trim() || '#f2c94c',
-      danger: s.getPropertyValue('--danger-color').trim() || '#eb5757',
+      inputCenter: '#ffcc22',
+      ok: s.getPropertyValue('--ok-color').trim() || '#7ed957',
+      warn: s.getPropertyValue('--warn-color').trim() || '#ffcc22',
+      danger: s.getPropertyValue('--danger-color').trim() || '#ed4956',
       grid: s.getPropertyValue('--chart-grid').trim() || 'rgba(255,255,255,0.08)',
-      tick: s.getPropertyValue('--chart-tick').trim() || '#9aa4b2',
-      text: s.getPropertyValue('--text').trim() || '#f0f2f5',
-      surface: s.getPropertyValue('--surface').trim() || '#22262b',
-      stageBg: s.getPropertyValue('--stage-bg').trim() || '#171a1e',
-      judgmentLine: s.getPropertyValue('--judgment-line').trim() || 'rgba(240,242,245,0.52)',
+      tick: s.getPropertyValue('--chart-tick').trim() || '#c7b8bf',
+      text: s.getPropertyValue('--text').trim() || '#ffffff',
+      surface: s.getPropertyValue('--surface').trim() || '#382e32',
+      stageBg: s.getPropertyValue('--stage-bg').trim() || '#1c1719',
+      judgmentLine: s.getPropertyValue('--judgment-line').trim() || 'rgba(255,255,255,0.56)',
       isLight: false,
     };
   }
@@ -1926,7 +1926,7 @@
     // Apply BG Dim overlay (0% to 100%)
     const dimAlpha = Math.max(0, Math.min(1, prefs.bgDim / 100));
     if (dimAlpha > 0) {
-      ctx.fillStyle = `rgba(26, 29, 33, ${dimAlpha.toFixed(2)})`;
+      ctx.fillStyle = `rgba(28, 23, 25, ${dimAlpha.toFixed(2)})`;
       ctx.fillRect(0, 0, width, height);
     }
 
@@ -2008,7 +2008,7 @@
 
     // Playfield subtle backing when BG image is active so lanes stay crisp
     if (hasBg) {
-      ctx.fillStyle = 'rgba(23, 26, 30, 0.56)';
+      ctx.fillStyle = 'rgba(28, 23, 25, 0.58)';
       ctx.fillRect(startX - 8, 0, totalW + 16, height);
     }
 
@@ -2334,7 +2334,7 @@
 
         // Subtle dark border on ribbon for edge separation
         drawRoundedRect(ctx, px, topY, pw, barH, 3);
-        ctx.strokeStyle = inp.droppedLn ? '#ffffff' : 'rgba(26, 29, 33, 0.6)';
+        ctx.strokeStyle = inp.droppedLn ? '#ffffff' : 'rgba(28, 23, 25, 0.65)';
         ctx.lineWidth = 1;
         ctx.stroke();
 

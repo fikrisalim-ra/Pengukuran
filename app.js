@@ -2575,17 +2575,17 @@
     return {
       left: style.getPropertyValue('--left-color').trim() || '#5cc8ff',
       right: style.getPropertyValue('--right-color').trim() || '#d57bff',
-      center: style.getPropertyValue('--center-color').trim() || '#f2c94c',
-      ok: style.getPropertyValue('--ok-color').trim() || '#6fcf97',
-      warn: style.getPropertyValue('--warn-color').trim() || '#f2c94c',
-      danger: style.getPropertyValue('--danger-color').trim() || '#eb5757',
+      center: style.getPropertyValue('--center-color').trim() || '#ffcc22',
+      ok: style.getPropertyValue('--ok-color').trim() || '#7ed957',
+      warn: style.getPropertyValue('--warn-color').trim() || '#ffcc22',
+      danger: style.getPropertyValue('--danger-color').trim() || '#ed4956',
       grid: style.getPropertyValue('--chart-grid').trim() || 'rgba(255,255,255,0.08)',
-      tick: style.getPropertyValue('--chart-tick').trim() || '#9aa4b2',
-      text: style.getPropertyValue('--text').trim() || '#f0f2f5',
-      textMuted: style.getPropertyValue('--text-muted').trim() || '#9aa4b2',
-      surface: style.getPropertyValue('--surface').trim() || '#22262b',
-      stageBg: style.getPropertyValue('--stage-bg').trim() || '#171a1e',
-      judgmentLine: style.getPropertyValue('--judgment-line').trim() || 'rgba(240,242,245,0.52)',
+      tick: style.getPropertyValue('--chart-tick').trim() || '#c7b8bf',
+      text: style.getPropertyValue('--text').trim() || '#ffffff',
+      textMuted: style.getPropertyValue('--text-muted').trim() || '#c7b8bf',
+      surface: style.getPropertyValue('--surface').trim() || '#382e32',
+      stageBg: style.getPropertyValue('--stage-bg').trim() || '#1c1719',
+      judgmentLine: style.getPropertyValue('--judgment-line').trim() || 'rgba(255,255,255,0.56)',
     };
   }
 

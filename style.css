@@ -1,5 +1,6 @@
 /* ==========================================================================
-   PE-LAB · Pengukuran — Static osu! Dark Slate Theme
+   PE-LAB · Pengukuran — Authentic osu! Web Layered Plum Theme
+   Layers: #1C1719 (Page BG) -> #2A2226 (Sheet) -> #382E32 (Card) -> #46393F (Highlight)
    ========================================================================== */
 
 :root {
@@ -7,64 +8,71 @@
   --font-sans: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 
-  /* Geometry (osu! Score Page Proportions) */
-  --radius-sm: 6px;
-  --radius-md: 8px;
-  --radius-lg: 10px;
+  /* Geometry (osu! Web Proportions) */
+  --radius-sm: 8px;
+  --radius-md: 10px;
+  --radius-lg: 12px;
   --radius-pill: 999px;
 
-  /* Exact Dark Slate Palette */
-  --bg: #1a1d21;
-  --surface: #22262b;
-  --surface-muted: #2a2f36;
-  --surface-elev: #333942;
-  --stage-bg: #171a1e;
-  --bar-track: #333942;
-  --border: rgba(255, 255, 255, 0.08);
-  --border-strong: rgba(255, 255, 255, 0.14);
+  /* Authentic osu! Web 4-Layer Plum Palette */
+  --bg: #1c1719;
+  --sheet: #2a2226;
+  --sheet-top: #241d20;
+  --surface: #382e32;
+  --surface-muted: #2a2226;
+  --surface-elev: #46393f;
+  --surface-hover: #52434a;
+  --stage-bg: #1c1719;
+  --bar-track: #1c1719;
+  --border: rgba(255, 255, 255, 0.06);
+  --border-strong: rgba(255, 255, 255, 0.12);
 
-  /* Text Hierarchy */
-  --text: #f0f2f5;
-  --text-muted: #9aa4b2;
-  --text-dim: #6c7684;
+  /* Warm Rose-Neutral Text Hierarchy */
+  --text: #ffffff;
+  --text-muted: #c7b8bf;
+  --text-dim: #96838c;
+  --link-pink: #ff99c7;
 
-  /* osu! Web Accents & Hand Identity */
-  --accent: #66ccff;
-  --accent-hover: #82d6ff;
-  --accent-soft: rgba(102, 204, 255, 0.14);
+  /* osu! Signature Pink Accent & Prominent CTAs */
+  --accent: #ff66ab;
+  --accent-hover: #ff7db8;
+  --accent-active: #e65294;
+  --accent-soft: rgba(255, 102, 171, 0.16);
+  --accent-border: rgba(255, 102, 171, 0.45);
 
+  /* Hand Identity (High Contrast vs Plum & Pink) */
   --left-color: #5cc8ff;
-  --left-soft: rgba(92, 200, 255, 0.14);
-  --left-border: rgba(92, 200, 255, 0.35);
+  --left-soft: rgba(92, 200, 255, 0.16);
+  --left-border: rgba(92, 200, 255, 0.38);
 
   --right-color: #d57bff;
-  --right-soft: rgba(213, 123, 255, 0.14);
-  --right-border: rgba(213, 123, 255, 0.35);
+  --right-soft: rgba(213, 123, 255, 0.16);
+  --right-border: rgba(213, 123, 255, 0.38);
 
-  --center-color: #f2c94c;
-  --center-soft: rgba(242, 201, 76, 0.14);
-  --center-border: rgba(242, 201, 76, 0.36);
+  --center-color: #ffcc22;
+  --center-soft: rgba(255, 204, 34, 0.16);
+  --center-border: rgba(255, 204, 34, 0.4);
 
   /* Standard osu! Judgment Colors */
   --judge-max: #66ccff;
-  --judge-300: #f2c94c;
-  --judge-200: #6fcf97;
+  --judge-300: #ffcc22;
+  --judge-200: #7ed957;
   --judge-100: #56ccf2;
-  --judge-50: #9aa4b2;
-  --judge-miss: #eb5757;
+  --judge-50: #c7b8bf;
+  --judge-miss: #ed4956;
 
   /* Semantic Status */
-  --ok-color: #6fcf97;
-  --ok-soft: rgba(111, 207, 151, 0.14);
-  --warn-color: #f2c94c;
-  --danger-color: #eb5757;
+  --ok-color: #7ed957;
+  --ok-soft: rgba(126, 217, 87, 0.16);
+  --warn-color: #ffcc22;
+  --danger-color: #ed4956;
 
   /* Charts & Playfield */
   --chart-grid: rgba(255, 255, 255, 0.08);
-  --chart-tick: #9aa4b2;
-  --keycap-bg: #2a2f36;
-  --keycap-active-text: #14171a;
-  --judgment-line: rgba(240, 242, 245, 0.55);
+  --chart-tick: #c7b8bf;
+  --keycap-bg: #46393f;
+  --keycap-active-text: #1c1719;
+  --judgment-line: rgba(255, 255, 255, 0.56);
 }
 
 /* Base Reset */
@@ -105,23 +113,35 @@ select {
   display: none !important;
 }
 
-/* Layout Shell */
+/* Layout Shell & Layered osu! Page Sheet (#2A2226 resting on #1C1719) */
 .app-shell {
-  max-width: 1020px;
+  max-width: 1060px;
   margin: 0 auto;
-  padding: 28px 24px 48px;
+  padding: 20px 18px 40px;
   min-height: 100vh;
   display: flex;
   flex-direction: column;
-  gap: 20px;
+  gap: 18px;
 }
 
-/* Header */
+.osu-sheet {
+  background: var(--sheet);
+  border-radius: var(--radius-lg);
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.38);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+/* Header Band inside osu! Sheet */
 .topbar {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 18px;
+  padding: 20px 26px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
 }
 
 .brand {
@@ -172,7 +192,7 @@ select {
 }
 
 .brand-by-link {
-  color: var(--text-dim);
+  color: var(--link-pink);
   text-decoration: none;
   font-weight: 600;
   transition: color 0.15s ease;
@@ -194,11 +214,11 @@ select {
   display: inline-flex;
   align-items: center;
   gap: 7px;
-  padding: 8px 12px;
+  padding: 8px 13px;
   border-radius: var(--radius-sm);
-  border: 1px solid var(--border);
-  background: var(--surface);
-  color: var(--text-muted);
+  border: none;
+  background: var(--surface-elev);
+  color: var(--text);
   font-size: 0.8rem;
   font-weight: 600;
   cursor: pointer;
@@ -206,8 +226,8 @@ select {
 }
 
 .icon-btn:hover {
-  color: var(--text);
-  background: var(--surface-elev);
+  color: #ffffff;
+  background: var(--surface-hover);
 }
 
 .icon-btn svg {
@@ -233,7 +253,7 @@ select {
 #soundToggle[aria-pressed="false"] .icon-sound-on { display: none; }
 #soundToggle[aria-pressed="false"] { color: var(--text-dim); }
 
-/* Main Layout & Panels (osu! Score Card Style: 10px radius, subtle border, no shadow) */
+/* Main Layout & Cards (#382E32 sitting on #2A2226 Sheet) */
 .main-content,
 .mode-container,
 .results-section,
@@ -241,18 +261,20 @@ select {
 .replay-workspace {
   display: flex;
   flex-direction: column;
-  gap: 18px;
+  gap: 16px;
 }
 
 .main-content {
   flex: 1;
+  padding: 20px 24px 26px;
 }
 
 .panel {
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  padding: 22px 24px;
+  border-radius: var(--radius-md);
+  padding: 20px 24px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.16);
 }
 
 /* ==========================================================================
@@ -275,7 +297,7 @@ select {
 }
 
 .collapsible-head:hover {
-  background: var(--surface-muted);
+  background: var(--surface-elev);
 }
 
 .collapsible-head:focus-visible {
@@ -292,6 +314,9 @@ select {
   font-size: 1rem;
   font-weight: 700;
   letter-spacing: -0.01em;
+  display: inline-block;
+  padding-bottom: 4px;
+  border-bottom: 2px solid var(--accent);
 }
 
 .collapsible-head-right {
@@ -414,12 +439,12 @@ select {
 
 .seg-btn:hover {
   color: var(--text);
-  background: rgba(255, 255, 255, 0.04);
+  background: var(--surface-elev);
 }
 
 .seg-btn.active {
   background: var(--accent);
-  color: #14171a;
+  color: #ffffff;
 }
 
 .ln-speed-slider-box {
@@ -576,36 +601,41 @@ select {
 }
 
 .ghost-btn {
-  background: var(--surface-muted);
-  border: 1px solid var(--border);
-  color: var(--text-muted);
+  background: var(--surface-elev);
+  border: none;
+  color: var(--text);
 }
 
 .ghost-btn:hover {
-  color: var(--text);
-  background: var(--surface-elev);
+  color: #ffffff;
+  background: var(--surface-hover);
 }
 
 .ghost-btn.active {
   background: var(--accent-soft);
-  border-color: var(--left-border);
-  color: var(--accent);
+  border: 1px solid var(--accent-border);
+  color: var(--link-pink);
 }
 
 .ghost-btn-xs {
-  padding: 5px 9px;
+  padding: 5px 10px;
   font-size: 0.74rem;
 }
 
 .primary-btn {
   background: var(--accent);
-  color: #14171a;
+  color: #ffffff;
   border: none;
   font-weight: 700;
+  padding: 8px 14px;
 }
 
 .primary-btn:hover {
   background: var(--accent-hover);
+}
+
+.primary-btn:active {
+  background: var(--accent-active);
 }
 
 .primary-btn.cooldown {
@@ -617,10 +647,10 @@ select {
   font-family: var(--font-mono);
   font-size: 0.66rem;
   font-weight: 700;
-  padding: 1px 5px;
+  padding: 2px 5px;
   border-radius: 4px;
-  background: rgba(20, 23, 26, 0.18);
-  color: #14171a;
+  background: rgba(28, 23, 25, 0.24);
+  color: #ffffff;
 }
 
 /* Flat Telemetry Strip */
@@ -664,10 +694,10 @@ select {
 .hud-left .hud-value { color: var(--left-color); }
 .hud-right .hud-value { color: var(--right-color); }
 
-/* Progress Bar */
+/* Progress Bar (osu! Level Bar Style: Pink Fill on #1C1719 Track) */
 .test-progress-track {
   width: 100%;
-  height: 4px;
+  height: 6px;
   border-radius: var(--radius-pill);
   background: var(--bar-track);
   overflow: hidden;
@@ -677,7 +707,7 @@ select {
   height: 100%;
   width: 0%;
   border-radius: var(--radius-pill);
-  background: linear-gradient(90deg, var(--left-color), var(--right-color));
+  background: var(--accent);
   will-change: width;
 }
 
@@ -1011,6 +1041,9 @@ select {
   font-size: 1rem;
   font-weight: 700;
   letter-spacing: -0.01em;
+  display: inline-block;
+  padding-bottom: 4px;
+  border-bottom: 2px solid var(--accent);
 }
 
 .section-sub {
@@ -1119,7 +1152,7 @@ select {
 .hand-card {
   border-radius: var(--radius-md);
   padding: 18px 20px;
-  background: var(--surface-muted);
+  background: var(--surface-elev);
   border-left: 3px solid transparent;
 }
 
@@ -1236,6 +1269,7 @@ select {
   padding: 14px 16px;
   border-radius: var(--radius-md);
   background: var(--surface-muted);
+  border: 1px solid var(--border);
 }
 
 .verdict-badge {
@@ -1287,7 +1321,7 @@ select {
 }
 
 .key-stat-card {
-  background: var(--surface-muted);
+  background: var(--surface-elev);
   border-radius: var(--radius-md);
   padding: 14px;
   display: flex;
@@ -1451,10 +1485,10 @@ select {
   gap: 16px;
 }
 
-/* Beatmap Hero Banner (osu! Web Style — rgba(26, 29, 33, 0.72) Overlay) */
+/* Beatmap Hero Banner (osu! Web Style — Warm Plum #1C1719 72% Overlay) */
 .beatmap-hero {
   position: relative;
-  border-radius: var(--radius-lg);
+  border-radius: var(--radius-md);
   overflow: hidden;
   background: var(--surface-muted);
   border: 1px solid var(--border);
@@ -1483,7 +1517,7 @@ select {
 }
 
 .beatmap-hero[data-has-bg="true"] .hero-bg-scrim {
-  background: rgba(26, 29, 33, 0.72);
+  background: rgba(28, 23, 25, 0.72);
 }
 
 .hero-content {
@@ -1603,7 +1637,7 @@ select {
 .replay-diff-select:focus-visible { border-color: var(--accent); }
 
 .beatmap-hero[data-has-bg="true"] .hero-select {
-  background: rgba(34, 38, 43, 0.88);
+  background: rgba(42, 34, 38, 0.9);
   border-color: rgba(255, 255, 255, 0.14);
 }
 
@@ -1642,8 +1676,8 @@ select {
 
 #replayToggleInputBtn.active {
   background: var(--accent-soft);
-  border-color: var(--left-border);
-  color: var(--accent);
+  border: 1px solid var(--accent-border);
+  color: var(--link-pink);
 }
 
 .osk-active-pill {
@@ -1885,12 +1919,12 @@ select {
   font-size: 1.32rem;
 }
 
-.grade-badge[data-grade="SS"] { color: #f2c94c; background: rgba(242, 201, 76, 0.16); }
-.grade-badge[data-grade="S"] { color: #f2c94c; background: rgba(242, 201, 76, 0.12); }
-.grade-badge[data-grade="A"] { color: #6fcf97; background: rgba(111, 207, 151, 0.14); }
-.grade-badge[data-grade="B"] { color: #66ccff; background: rgba(102, 204, 255, 0.14); }
-.grade-badge[data-grade="C"] { color: #d57bff; background: rgba(213, 123, 255, 0.14); }
-.grade-badge[data-grade="D"] { color: #eb5757; background: rgba(235, 87, 87, 0.14); }
+.grade-badge[data-grade="SS"] { color: #ffcc22; background: rgba(255, 204, 34, 0.18); }
+.grade-badge[data-grade="S"] { color: #ffcc22; background: rgba(255, 204, 34, 0.14); }
+.grade-badge[data-grade="A"] { color: #7ed957; background: rgba(126, 217, 87, 0.16); }
+.grade-badge[data-grade="B"] { color: #66ccff; background: rgba(102, 204, 255, 0.16); }
+.grade-badge[data-grade="C"] { color: #d57bff; background: rgba(213, 123, 255, 0.16); }
+.grade-badge[data-grade="D"] { color: #ed4956; background: rgba(237, 73, 86, 0.16); }
 
 .score-acc-block,
 .score-ma-block {
@@ -2055,7 +2089,7 @@ select {
 .pattern-fill.fill-single { background: var(--left-color); }
 .pattern-fill.fill-jump { background: var(--judge-200); }
 .pattern-fill.fill-hand { background: var(--right-color); }
-.pattern-fill.fill-ln { background: #ff66aa; }
+.pattern-fill.fill-ln { background: var(--accent); }
 .pattern-fill.fill-jack { background: var(--judge-300); }
 
 /* OD / Judgement Simulator */
@@ -2208,7 +2242,7 @@ select {
    PE-LAB Promo Card & Footer
    ========================================================================== */
 .pelab-promo {
-  margin-top: 6px;
+  margin-top: 2px;
 }
 
 .pelab-promo-card {
@@ -2217,16 +2251,17 @@ select {
   justify-content: space-between;
   gap: 18px;
   padding: 18px 22px;
-  border-radius: var(--radius-lg);
+  border-radius: var(--radius-md);
   background: var(--surface);
   border: 1px solid var(--border);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.16);
   text-decoration: none;
   color: var(--text);
   transition: background-color 0.14s ease;
 }
 
 .pelab-promo-card:hover {
-  background: var(--surface-muted);
+  background: var(--surface-elev);
 }
 
 .pelab-promo-left {
@@ -2274,10 +2309,10 @@ select {
   align-items: center;
   gap: 7px;
   flex-shrink: 0;
-  padding: 9px 14px;
+  padding: 9px 15px;
   border-radius: var(--radius-sm);
   background: var(--accent);
-  color: #14171a;
+  color: #ffffff;
   font-size: 0.8rem;
   font-weight: 700;
   white-space: nowrap;
@@ -2296,7 +2331,7 @@ select {
 /* Footer */
 .footer {
   margin-top: auto;
-  padding-top: 12px;
+  padding: 6px 12px 0;
   text-align: center;
   font-size: 0.78rem;
   color: var(--text-dim);
@@ -2306,9 +2341,9 @@ select {
 }
 
 .footer p { margin: 0; }
-.footer a { color: var(--text-muted); text-decoration: underline; text-underline-offset: 3px; }
-.footer a:hover { color: var(--accent); }
-.footer-disclaimer { font-size: 0.72rem; opacity: 0.82; }
+.footer a { color: var(--link-pink); text-decoration: none; font-weight: 600; }
+.footer a:hover { color: var(--accent); text-decoration: underline; text-underline-offset: 3px; }
+.footer-disclaimer { font-size: 0.72rem; opacity: 0.85; }
 
 /* ==========================================================================
    Guide & Glossary Modal
@@ -2317,7 +2352,7 @@ select {
   position: fixed;
   inset: 0;
   z-index: 100;
-  background: rgba(16, 18, 22, 0.76);
+  background: rgba(20, 15, 17, 0.78);
   backdrop-filter: blur(3px);
   display: flex;
   align-items: center;
@@ -2477,10 +2512,12 @@ select {
 }
 
 @media (max-width: 520px) {
-  .app-shell { padding: 18px 14px 32px; gap: 16px; }
-  .panel { padding: 18px 16px; }
-  .collapsible-head { padding: 16px; }
-  .collapsible-inner { padding: 0 16px 18px; }
+  .app-shell { padding: 10px 8px 28px; gap: 14px; }
+  .topbar { padding: 16px; }
+  .main-content { padding: 14px 12px 18px; }
+  .panel { padding: 16px 14px; }
+  .collapsible-head { padding: 15px 14px; }
+  .collapsible-inner { padding: 0 14px 16px; }
   .live-hud { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .hand-metrics.cols-3 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .score-ma-block { padding-left: 0; border-left: none; }
