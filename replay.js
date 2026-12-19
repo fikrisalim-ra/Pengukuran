@@ -12,6 +12,8 @@
   const MAX_CANVAS_HEIGHT = 750;
   const OSU_SCROLL_BASE_MS = 13720; // Official osu!mania travel time formula: 13720 / speed (ms)
   const DEFAULT_OSU_SCROLL_SPEED = 28; // Speed 28 ≈ 490ms
+  const JUMP_BURST_WINDOW_MS = 1500; // Auto-group misses/drops within 1.5s into 1 burst cluster
+  const JUMP_LIST_PAGE_SIZE = 50;
   const LIVE_PP_THROTTLE_MS = 120;
   const FOCUS_IDLE_DIM_MS = 2400;
   const ROSU_MANIA_MOD_MASK =
@@ -114,6 +116,11 @@
   let focusKeyTiles = []; // cached DOM refs [{ tile, countEl }]
   let lastCurrentlyPressed = null;
 
+  // Miss & Dropped LN Jump-List + Hit Error Scatter Plot state
+  let jumpListFilter = 'all'; // 'all' | 'miss' | 'dropped'
+  let jumpListVisibleCount = JUMP_LIST_PAGE_SIZE;
+  let scatterPlotGeom = null; // { padLeft, plotW, firstMs, spanMs }
+
   /* ========================================================================
      DOM References
      ======================================================================== */
@@ -170,6 +177,9 @@
     bgDimWrap: document.getElementById('replayBgDimWrap'),
     bgDimSlider: document.getElementById('replayBgDimSlider'),
     bgDimVal: document.getElementById('replayBgDimVal'),
+    audioOffsetSlider: document.getElementById('replayAudioOffsetSlider'),
+    audioOffsetVal: document.getElementById('replayAudioOffsetVal'),
+    audioOffsetResetBtn: document.getElementById('replayAudioOffsetResetBtn'),
 
     canvasBox: document.getElementById('replayCanvasBox'),
     canvas: document.getElementById('replayCanvas'),
@@ -182,6 +192,7 @@
     playBtnLabel: document.getElementById('replayPlayBtnLabel'),
     fwdBtn: document.getElementById('replayFwdBtn'),
     timeCurrent: document.getElementById('replayTimeCurrent'),
+    scrubberMarks: document.getElementById('replayScrubberMarks'),
     scrubber: document.getElementById('replayScrubber'),
     timeTotal: document.getElementById('replayTimeTotal'),
 
@@ -233,6 +244,7 @@
 
     odSimPanel: document.getElementById('odSimulatorPanel'),
     odSimWindowDesc: document.getElementById('odSimWindowDesc'),
+    odSimCompareMeta: document.getElementById('odSimCompareMeta'),
     odSimResetBtn: document.getElementById('odSimResetBtn'),
     odSimSlider: document.getElementById('odSimSlider'),
     odSimPrefix: document.getElementById('odSimPrefix'),
@@ -291,6 +303,23 @@
     verdictDesc: document.getElementById('repVerdictDesc'),
 
     kpsChartCanvas: document.getElementById('replayKpsChart'),
+    scatterPanel: document.getElementById('hitErrorScatterPanel'),
+    scatterStatsBadge: document.getElementById('scatterStatsBadge'),
+    scatterCanvas: document.getElementById('hitErrorScatterCanvas'),
+
+    missJumpPanel: document.getElementById('missJumpListPanel'),
+    missJumpSubtitle: document.getElementById('missJumpSubtitle'),
+    missJumpSummaryBadge: document.getElementById('missJumpSummaryBadge'),
+    missJumpFilterGroup: document.getElementById('missJumpFilterGroup'),
+    jfCountAll: document.getElementById('jfCountAll'),
+    jfCountMiss: document.getElementById('jfCountMiss'),
+    jfCountDrop: document.getElementById('jfCountDrop'),
+    missJumpClusterHint: document.getElementById('missJumpClusterHint'),
+    missJumpFcBanner: document.getElementById('missJumpFcBanner'),
+    missJumpScrollBox: document.getElementById('missJumpScrollBox'),
+    missJumpList: document.getElementById('missJumpList'),
+    missJumpLoadMoreBtn: document.getElementById('missJumpLoadMoreBtn'),
+
     breakdownSub: document.getElementById('repBreakdownSub'),
     perKeyGrid: document.getElementById('replayPerKeyGrid'),
 
@@ -328,6 +357,7 @@
     focusLiveAvgErr: document.getElementById('focusLiveAvgErr'),
     focusControlBar: document.getElementById('focusControlBar'),
     focusTimeCurrent: document.getElementById('focusTimeCurrent'),
+    focusScrubberMarks: document.getElementById('focusScrubberMarks'),
     focusScrubber: document.getElementById('focusScrubber'),
     focusTimeTotal: document.getElementById('focusTimeTotal'),
     focusBackBtn: document.getElementById('focusBackBtn'),
@@ -350,6 +380,9 @@
     focusHitPosVal: document.getElementById('focusHitPosVal'),
     focusBgDimSlider: document.getElementById('focusBgDimSlider'),
     focusBgDimVal: document.getElementById('focusBgDimVal'),
+    focusAudioOffsetSlider: document.getElementById('focusAudioOffsetSlider'),
+    focusAudioOffsetVal: document.getElementById('focusAudioOffsetVal'),
+    focusAudioOffsetResetBtn: document.getElementById('focusAudioOffsetResetBtn'),
     focusExitBtn: document.getElementById('focusExitBtn'),
   };
 
@@ -373,6 +406,7 @@
       bgDim: 80,
       audioVolume: 50,
       audioMuted: false,
+      audioOffset: 0, // -150ms to +150ms (step 5ms)
       canvasHeight: 360,
     };
     try {
@@ -397,6 +431,7 @@
         bgDim: clampNum(p.bgDim, 0, 100, fallback.bgDim),
         audioVolume: clampNum(p.audioVolume, 0, 100, fallback.audioVolume),
         audioMuted: Boolean(p.audioMuted),
+        audioOffset: clampNum(p.audioOffset, -150, 150, fallback.audioOffset),
         canvasHeight: clampNum(p.canvasHeight, MIN_CANVAS_HEIGHT, MAX_CANVAS_HEIGHT, fallback.canvasHeight),
       };
     } catch {
@@ -435,6 +470,13 @@
     if (el.bgDimVal) el.bgDimVal.textContent = dimText;
     if (el.focusBgDimSlider) el.focusBgDimSlider.value = String(prefs.bgDim);
     if (el.focusBgDimVal) el.focusBgDimVal.textContent = dimText;
+
+    const offsetNum = clampNum(prefs.audioOffset, -150, 150, 0);
+    const offsetText = `${offsetNum > 0 ? '+' : ''}${offsetNum}ms`;
+    if (el.audioOffsetSlider) el.audioOffsetSlider.value = String(offsetNum);
+    if (el.audioOffsetVal) el.audioOffsetVal.textContent = offsetText;
+    if (el.focusAudioOffsetSlider) el.focusAudioOffsetSlider.value = String(offsetNum);
+    if (el.focusAudioOffsetVal) el.focusAudioOffsetVal.textContent = offsetText;
   }
 
   function saveReplayPrefs() {
@@ -1867,6 +1909,8 @@
     const mapOd = parsedOsu && Number.isFinite(parsedOsu.od) ? parsedOsu.od : 8;
     const liveData =
       notes && notes.length > 0 ? buildLiveTimeline(notes, mapOd, timeRate) : null;
+    const missJumpData =
+      notes && notes.length > 0 ? buildMissJumpData(notes, mapOd, timeRate) : null;
 
     return {
       keyCount: activeKeyCount,
@@ -1880,6 +1924,7 @@
       liveTimeline: liveData ? liveData.events : null,
       liveHitErrors: liveData ? liveData.hitErrors : null,
       liveWindows: liveData ? liveData.windows : null,
+      missJumpData,
       firstMs,
       lastMs,
       totalPresses: inputs.length,
@@ -2042,6 +2087,131 @@
     });
 
     return { events, hitErrors, windows };
+  }
+
+  /* ========================================================================
+     Miss & Dropped LN Auto-Grouping (NoFail-Safe Burst Clusters <= 1500ms)
+     ======================================================================== */
+  function clusterErrorEvents(rawEvents) {
+    if (!rawEvents || rawEvents.length === 0) return [];
+    const clusters = [];
+    let cur = null;
+
+    for (let i = 0; i < rawEvents.length; i++) {
+      const ev = rawEvents[i];
+      if (!cur || ev.time - cur.endTime > JUMP_BURST_WINDOW_MS) {
+        if (cur) clusters.push(cur);
+        cur = {
+          startTime: ev.time,
+          endTime: ev.time,
+          count: 1,
+          missCount: ev.isMiss ? 1 : 0,
+          dropCount: ev.isDropped ? 1 : 0,
+          lanes: new Set([ev.lane]),
+          sampleRelErr: ev.relErr,
+        };
+      } else {
+        cur.endTime = ev.time;
+        cur.count += 1;
+        if (ev.isMiss) cur.missCount += 1;
+        if (ev.isDropped) cur.dropCount += 1;
+        cur.lanes.add(ev.lane);
+      }
+    }
+    if (cur) clusters.push(cur);
+    return clusters;
+  }
+
+  function buildMissJumpData(notes, mapOd, timeRate) {
+    const od = Math.max(0, Math.min(10, mapOd));
+    const windows = {
+      max: 16,
+      j300: 64 - 3 * od + 0.5,
+      j200: 97 - 3 * od + 0.5,
+      j100: 127 - 3 * od + 0.5,
+      j50: 151 - 3 * od + 0.5,
+    };
+
+    const rawEvents = [];
+    let rawMissCount = 0;
+    let rawDropCount = 0;
+
+    for (let i = 0; i < notes.length; i++) {
+      const note = notes[i];
+
+      if (!note.matched || note.hitError === null) {
+        rawMissCount += 1;
+        rawEvents.push({
+          time: note.time,
+          lane: note.lane,
+          isMiss: true,
+          isDropped: false,
+          relErr: null,
+        });
+        continue;
+      }
+
+      const h = Math.abs(note.hitError) / timeRate;
+
+      if (note.isLn) {
+        if (note.releaseError === null) {
+          rawMissCount += 1;
+          rawEvents.push({
+            time: note.time,
+            lane: note.lane,
+            isMiss: true,
+            isDropped: false,
+            relErr: null,
+          });
+          continue;
+        }
+        const signedTail = note.releaseError / timeRate;
+        const t = Math.abs(signedTail);
+        const total = h + t;
+        const isDropped = signedTail < LN_DROPPED_THRESHOLD_MS;
+
+        let isMiss = false;
+        if (signedTail < -windows.j50 * 1.5) {
+          isMiss = true;
+        } else if (signedTail < -windows.j50) {
+          isMiss = !(h <= windows.j50 && total <= windows.j50 * 2.0);
+        } else if (!(h <= windows.j50 && total <= windows.j50 * 2.0)) {
+          isMiss = true;
+        }
+
+        if (isMiss || isDropped) {
+          if (isMiss) rawMissCount += 1;
+          if (isDropped) rawDropCount += 1;
+          rawEvents.push({
+            time: isDropped ? note.endTime : note.time,
+            lane: note.lane,
+            isMiss,
+            isDropped,
+            relErr: Math.round(signedTail),
+          });
+        }
+      } else if (h > windows.j50) {
+        rawMissCount += 1;
+        rawEvents.push({
+          time: note.time,
+          lane: note.lane,
+          isMiss: true,
+          isDropped: false,
+          relErr: null,
+        });
+      }
+    }
+
+    rawEvents.sort((a, b) => a.time - b.time || a.lane - b.lane);
+
+    return {
+      rawTotal: rawEvents.length,
+      rawMissCount,
+      rawDropCount,
+      clustersAll: clusterErrorEvents(rawEvents),
+      clustersMiss: clusterErrorEvents(rawEvents.filter((e) => e.isMiss)),
+      clustersDrop: clusterErrorEvents(rawEvents.filter((e) => e.isDropped)),
+    };
   }
 
   /* ========================================================================
@@ -3522,6 +3692,10 @@
     }
   }
 
+  function getAudioTargetSec(ms) {
+    return Math.max(0, (ms + (prefs.audioOffset || 0)) / 1000);
+  }
+
   function syncAudioToPlayback(shouldPlay) {
     if (!replayAudio) return;
     const rate = getEffectiveRate();
@@ -3531,7 +3705,7 @@
       // Some browsers restrict extreme playback rates
     }
 
-    const sec = Math.max(0, playbackTimeMs / 1000);
+    const sec = getAudioTargetSec(playbackTimeMs);
     if (Number.isFinite(replayAudio.duration)) {
       if (sec >= replayAudio.duration) {
         replayAudio.pause();
@@ -3595,12 +3769,13 @@
     const effectiveRate = getEffectiveRate();
     playbackTimeMs += dtWall * effectiveRate;
 
-    // Gentle drift correction against HTMLAudioElement for smooth 60fps + tight sync
+    // Gentle drift correction against HTMLAudioElement (accounting for Audio Offset)
     if (replayAudio && !replayAudio.paused && replayAudio.readyState >= 2) {
       const audioMs = replayAudio.currentTime * 1000;
-      const drift = audioMs - playbackTimeMs;
+      const expectedAudioMs = playbackTimeMs + (prefs.audioOffset || 0);
+      const drift = audioMs - expectedAudioMs;
       if (Math.abs(drift) > 150) {
-        playbackTimeMs = audioMs;
+        playbackTimeMs = Math.max(minTimeMs, audioMs - (prefs.audioOffset || 0));
       } else if (Math.abs(drift) > 18) {
         playbackTimeMs += drift * 0.16;
       }
@@ -3624,7 +3799,7 @@
     playbackTimeMs = Math.min(maxTimeMs, Math.max(minTimeMs, ms));
     syncScrubberUi();
     if (replayAudio) {
-      const sec = Math.max(0, playbackTimeMs / 1000);
+      const sec = getAudioTargetSec(playbackTimeMs);
       if (!Number.isFinite(replayAudio.duration) || sec < replayAudio.duration) {
         try {
           replayAudio.currentTime = sec;
@@ -3640,6 +3815,9 @@
     }
     drawReplayCanvas();
     updateLiveTelemetry(true);
+    if (!isFocusMode && analysis.hasOsu) {
+      drawHitErrorScatterPlot();
+    }
   }
 
   function syncScrubberUi() {
@@ -3740,7 +3918,7 @@
       playbackTimeMs = minTimeMs;
       if (replayAudio) {
         try {
-          replayAudio.currentTime = Math.max(0, minTimeMs / 1000);
+          replayAudio.currentTime = getAudioTargetSec(minTimeMs);
         } catch {
           // Ignore before metadata
         }
@@ -3771,8 +3949,12 @@
     syncPlayfieldSlidersUi();
     syncAudioControlsUi();
 
-    // Render Score Summary, Pattern Density Breakdown & OD Simulator
+    // Render Score Summary, Jump-List, Pattern Density Breakdown & OD Simulator
     renderScoreSummaryCard();
+    jumpListFilter = 'all';
+    jumpListVisibleCount = JUMP_LIST_PAGE_SIZE;
+    renderMissJumpList();
+    renderScrubberMissMarks();
     renderPatternDensityPanel();
     resetOdSimulatorToMap(false);
     renderOdSimulator();
@@ -3845,6 +4027,7 @@
     el.verdictDesc.textContent = analysis.verdict.desc;
 
     renderReplayKpsChart();
+    drawHitErrorScatterPlot();
     renderReplayPerKey();
     syncFocusHeaderMeta();
     if (isFocusMode) {
@@ -3854,6 +4037,7 @@
     computeRosuForCurrentReplay();
     requestAnimationFrame(() => {
       drawReplayCanvas();
+      drawHitErrorScatterPlot();
       updateLiveTelemetry(true);
     });
   }
@@ -4272,6 +4456,10 @@
     }
 
     el.odSimWindowDesc.textContent = `${windows.label} · MAX ±${windows.max}ms · 300 ±${windows.j300.toFixed(1)}ms · 200 ±${windows.j200.toFixed(1)}ms · LN ScoreV1 Combined`;
+    if (el.odSimCompareMeta) {
+      const origOdStr = parsedOsu && Number.isFinite(parsedOsu.od) ? formatOdHp(parsedOsu.od) : '—';
+      el.odSimCompareMeta.textContent = `OD Asli Map: ${origOdStr} → Simulasi: ${windows.label}`;
+    }
 
     el.odSimPresetGroup.querySelectorAll('.seg-btn').forEach((btn) => {
       const p = btn.dataset.preset;
@@ -4313,6 +4501,377 @@
     setBar(el.simBar100, '100', sim.n100);
     setBar(el.simBar50, '50', sim.n50);
     setBar(el.simBarMiss, 'Miss', sim.nMiss);
+  }
+
+  /* ========================================================================
+     Miss & Dropped LN Jump-List Renderer + Scrubber Red Vertical Markers
+     ======================================================================== */
+  function renderScrubberMissMarks() {
+    const targets = [el.scrubberMarks, el.focusScrubberMarks].filter(Boolean);
+    if (!targets.length) return;
+
+    if (!analysis || !analysis.missJumpData || analysis.missJumpData.clustersAll.length === 0) {
+      targets.forEach((container) => {
+        container.innerHTML = '';
+      });
+      return;
+    }
+
+    const span = Math.max(1, maxTimeMs - minTimeMs);
+    const clusters = analysis.missJumpData.clustersAll;
+
+    // Deduplicate marks closer than 0.45% of timeline width so NoFail replays stay crisp & fast
+    const placed = [];
+    for (let i = 0; i < clusters.length; i++) {
+      const c = clusters[i];
+      const pct = Math.max(0, Math.min(100, ((c.startTime - minTimeMs) / span) * 100));
+      if (placed.length > 0 && pct - placed[placed.length - 1].pct < 0.45) {
+        placed[placed.length - 1].isBurst = true;
+      } else {
+        placed.push({ pct, isBurst: c.count > 1 });
+      }
+    }
+
+    const html = placed
+      .map(
+        (m) =>
+          `<span class="scrubber-miss-tick${m.isBurst ? ' is-burst' : ''}" style="left:${m.pct.toFixed(2)}%"></span>`
+      )
+      .join('');
+
+    targets.forEach((container) => {
+      container.innerHTML = html;
+    });
+  }
+
+  function formatJumpClusterText(cluster, filter) {
+    const timeStr = formatClock(cluster.startTime, false);
+    const laneList = Array.from(cluster.lanes)
+      .sort((a, b) => a - b)
+      .map((l) => `K${l + 1}`);
+
+    if (cluster.count === 1) {
+      const laneTag = laneList[0] || 'K?';
+      if (cluster.dropCount > 0 && (filter === 'dropped' || !cluster.missCount)) {
+        const relTxt = cluster.sampleRelErr !== null ? ` · ${cluster.sampleRelErr}ms` : '';
+        return {
+          timeStr,
+          label: `Dropped LN (${laneTag}${relTxt})`,
+          kind: 'dropped',
+          badge: 'Drop',
+        };
+      }
+      if (cluster.dropCount > 0 && cluster.missCount > 0) {
+        return {
+          timeStr,
+          label: `Miss + Dropped LN (${laneTag})`,
+          kind: 'mixed',
+          badge: 'Miss/Drop',
+        };
+      }
+      return {
+        timeStr,
+        label: `Miss (${laneTag})`,
+        kind: 'miss',
+        badge: 'Miss',
+      };
+    }
+
+    // Burst cluster (count > 1)
+    const spanSec = ((cluster.endTime - cluster.startTime) / 1000).toFixed(1);
+    if (filter === 'dropped' || (cluster.dropCount > 0 && cluster.missCount === 0)) {
+      return {
+        timeStr,
+        label: `${cluster.count} Dropped LNs (Burst · ${spanSec}s)`,
+        kind: 'dropped',
+        badge: `${cluster.count}x Drop`,
+      };
+    }
+    if (filter === 'miss' || (cluster.missCount > 0 && cluster.dropCount === 0)) {
+      return {
+        timeStr,
+        label: `${cluster.count} Misses (Burst · ${spanSec}s)`,
+        kind: 'miss',
+        badge: `${cluster.count}x Miss`,
+      };
+    }
+    return {
+      timeStr,
+      label: `${cluster.missCount} Miss, ${cluster.dropCount} Drop (Burst · ${spanSec}s)`,
+      kind: 'mixed',
+      badge: `${cluster.count}x Burst`,
+    };
+  }
+
+  function renderMissJumpList() {
+    if (!el.missJumpPanel) return;
+    if (!analysis || !analysis.hasOsu || !analysis.missJumpData) {
+      el.missJumpPanel.classList.add('hidden');
+      return;
+    }
+
+    el.missJumpPanel.classList.remove('hidden');
+    const data = analysis.missJumpData;
+
+    if (el.jfCountAll) el.jfCountAll.textContent = `(${data.rawTotal})`;
+    if (el.jfCountMiss) el.jfCountMiss.textContent = `(${data.rawMissCount})`;
+    if (el.jfCountDrop) el.jfCountDrop.textContent = `(${data.rawDropCount})`;
+
+    if (el.missJumpFilterGroup) {
+      el.missJumpFilterGroup.querySelectorAll('.seg-btn').forEach((btn) => {
+        btn.classList.toggle('active', btn.dataset.jfilter === jumpListFilter);
+      });
+    }
+
+    const activeClusters =
+      jumpListFilter === 'miss'
+        ? data.clustersMiss
+        : jumpListFilter === 'dropped'
+          ? data.clustersDrop
+          : data.clustersAll;
+
+    if (el.missJumpSummaryBadge) {
+      el.missJumpSummaryBadge.textContent =
+        data.rawTotal === 0
+          ? '0 Miss · FC'
+          : `${data.rawTotal} events · ${activeClusters.length} clusters`;
+    }
+
+    if (data.rawTotal === 0) {
+      el.missJumpFcBanner.classList.remove('hidden');
+      el.missJumpScrollBox.classList.add('hidden');
+      el.missJumpLoadMoreBtn.classList.add('hidden');
+      return;
+    }
+
+    el.missJumpFcBanner.classList.add('hidden');
+    el.missJumpScrollBox.classList.remove('hidden');
+
+    if (activeClusters.length === 0) {
+      el.missJumpList.innerHTML = `<div class="hint-inline" style="padding: 12px; text-align: center;">Tidak ada event untuk filter ini.</div>`;
+      el.missJumpLoadMoreBtn.classList.add('hidden');
+      return;
+    }
+
+    const slice = activeClusters.slice(0, jumpListVisibleCount);
+    el.missJumpList.innerHTML = slice
+      .map((cluster, idx) => {
+        const info = formatJumpClusterText(cluster, jumpListFilter);
+        const pillClass = info.kind === 'dropped' ? ' pill-drop' : '';
+        return `
+          <button type="button" class="jumplist-item" data-jump-idx="${idx}" data-jump-time="${Math.round(cluster.startTime)}">
+            <span class="jumplist-item-left">
+              <span class="jumplist-dot kind-${info.kind}" aria-hidden="true"></span>
+              <span class="jumplist-time mono">${info.timeStr}</span>
+              <span class="jumplist-label">${escapeHtml(info.label)}</span>
+            </span>
+            <span class="jumplist-item-right">
+              <span class="jumplist-pill${pillClass}">${escapeHtml(info.badge)}</span>
+              <span class="jumplist-jump-hint mono">-2s ▸</span>
+            </span>
+          </button>
+        `;
+      })
+      .join('');
+
+    const remaining = activeClusters.length - slice.length;
+    if (remaining > 0) {
+      el.missJumpLoadMoreBtn.textContent = `Muat lebih banyak (sisa ${remaining} cluster)`;
+      el.missJumpLoadMoreBtn.classList.remove('hidden');
+    } else {
+      el.missJumpLoadMoreBtn.classList.add('hidden');
+    }
+  }
+
+  /* ========================================================================
+     Hit Error Scatter Plot (HTML5 Canvas — Early/Late Drift & Click-to-Seek)
+     ======================================================================== */
+  function drawHitErrorScatterPlot() {
+    if (!el.scatterPanel || !el.scatterCanvas) return;
+    if (!analysis || !analysis.hasOsu || !analysis.liveHitErrors || analysis.liveHitErrors.length === 0) {
+      el.scatterPanel.classList.add('hidden');
+      scatterPlotGeom = null;
+      return;
+    }
+
+    el.scatterPanel.classList.remove('hidden');
+
+    const canvas = el.scatterCanvas;
+    const parent = canvas.parentElement;
+    if (!parent) return;
+
+    const width = parent.clientWidth || 640;
+    const height = parent.clientHeight || 240;
+    if (width <= 10 || height <= 10) return;
+    const dpr = window.devicePixelRatio || 1;
+
+    const tw = Math.round(width * dpr);
+    const th = Math.round(height * dpr);
+    if (canvas.width !== tw || canvas.height !== th) {
+      canvas.width = tw;
+      canvas.height = th;
+    }
+
+    const ctx = canvas.getContext('2d');
+    ctx.save();
+    ctx.scale(dpr, dpr);
+    ctx.clearRect(0, 0, width, height);
+
+    const errors = analysis.liveHitErrors;
+    const win = analysis.liveWindows || { max: 16, j300: 40.5, j200: 73.5, j100: 103.5, j50: 127.5 };
+
+    // Update header stats badge (Avg Error + Overall UR)
+    const errVals = errors.map((e) => e.errMs);
+    const overallAvg = computeMean(errVals);
+    const overallUr = computeUR(errVals);
+    if (el.scatterStatsBadge) {
+      el.scatterStatsBadge.textContent = `Avg ${formatSignedMs(overallAvg)} · UR ${
+        overallUr !== null ? overallUr.toFixed(1) : '—'
+      }`;
+    }
+
+    const pad = { top: 18, right: 16, bottom: 26, left: 52 };
+    const plotW = Math.max(40, width - pad.left - pad.right);
+    const plotH = Math.max(40, height - pad.top - pad.bottom);
+
+    const firstMs = analysis.firstMs;
+    const spanMs = Math.max(1000, analysis.lastMs - firstMs);
+    const yLimit = 100; // -100ms Early to +100ms Late
+
+    scatterPlotGeom = { padLeft: pad.left, plotW, firstMs, spanMs };
+
+    const mapX = (t) => pad.left + Math.max(0, Math.min(1, (t - firstMs) / spanMs)) * plotW;
+    const mapY = (errMs) => {
+      const clamped = Math.max(-yLimit, Math.min(yLimit, errMs));
+      // +100ms (Late) at top, 0ms center, -100ms (Early) at bottom
+      return pad.top + ((yLimit - clamped) / (yLimit * 2)) * plotH;
+    };
+
+    // Horizontal reference grid (-100, -50, 0, +50, +100ms)
+    const yTicks = [100, 50, 0, -50, -100];
+    ctx.font = '500 10px "JetBrains Mono", monospace';
+    ctx.textAlign = 'right';
+
+    for (let i = 0; i < yTicks.length; i++) {
+      const val = yTicks[i];
+      const y = Math.round(mapY(val)) + 0.5;
+      ctx.beginPath();
+      ctx.moveTo(pad.left, y);
+      ctx.lineTo(pad.left + plotW, y);
+      ctx.strokeStyle = val === 0 ? 'rgba(255, 255, 255, 0.34)' : 'rgba(255, 255, 255, 0.08)';
+      ctx.lineWidth = val === 0 ? 1.5 : 1;
+      ctx.stroke();
+
+      ctx.fillStyle = val === 0 ? '#ffffff' : '#96838c';
+      const label = val === 0 ? '0ms' : `${val > 0 ? '+' : ''}${val}`;
+      ctx.fillText(label, pad.left - 8, y + 3.5);
+    }
+
+    // Subtle Early / Late corner hints
+    ctx.font = '600 9.5px "Plus Jakarta Sans", sans-serif';
+    ctx.textAlign = 'left';
+    ctx.fillStyle = 'rgba(237, 73, 86, 0.72)';
+    ctx.fillText('LATE (+)', pad.left + 6, pad.top + 11);
+    ctx.fillStyle = 'rgba(92, 200, 255, 0.72)';
+    ctx.fillText('EARLY (-)', pad.left + 6, pad.top + plotH - 5);
+
+    // X-axis time ticks
+    const tickCount = Math.max(4, Math.min(8, Math.floor(plotW / 95)));
+    ctx.font = '500 10px "JetBrains Mono", monospace';
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#96838c';
+    for (let i = 0; i <= tickCount; i++) {
+      const frac = i / tickCount;
+      const x = pad.left + frac * plotW;
+      const tMs = firstMs + frac * spanMs;
+      ctx.beginPath();
+      ctx.moveTo(x, pad.top);
+      ctx.lineTo(x, pad.top + plotH);
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.04)';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+      ctx.fillText(formatClock(tMs, false), x, height - 8);
+    }
+
+    // Plot all Hit Error scatter points colored by judgment
+    const dotRadius = errors.length > 2500 ? 1.65 : 2.15;
+    for (let i = 0; i < errors.length; i++) {
+      const ev = errors[i];
+      const absErr = Math.abs(ev.errMs);
+      let color = '#9aa4b2'; // 50
+      if (absErr <= win.max) color = '#66ccff'; // MAX
+      else if (absErr <= win.j300) color = '#f2c94c'; // 300
+      else if (absErr <= win.j200) color = '#6fcf97'; // 200
+      else if (absErr <= win.j100) color = '#56ccf2'; // 100
+
+      const x = mapX(ev.time);
+      const y = mapY(ev.errMs);
+      ctx.fillStyle = hexToRgba(color, 0.62);
+      ctx.beginPath();
+      ctx.arc(x, y, dotRadius, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Smooth Moving Average Trend Line (shows Early/Late stamina drift)
+    if (errors.length >= 6) {
+      const n = errors.length;
+      const winSize = Math.max(6, Math.min(45, Math.round(n * 0.035)));
+      const halfWin = Math.floor(winSize / 2);
+      const step = Math.max(1, Math.floor(n / 180));
+
+      // Prefix sums for O(N) moving average
+      const pref = new Float64Array(n + 1);
+      for (let i = 0; i < n; i++) pref[i + 1] = pref[i] + errors[i].errMs;
+
+      const trendPts = [];
+      for (let i = 0; i < n; i += step) {
+        const lo = Math.max(0, i - halfWin);
+        const hi = Math.min(n - 1, i + halfWin);
+        const avg = (pref[hi + 1] - pref[lo]) / (hi - lo + 1);
+        trendPts.push({ x: mapX(errors[i].time), y: mapY(avg) });
+      }
+      if (n - 1 > 0 && (n - 1) % step !== 0) {
+        const lo = Math.max(0, n - 1 - halfWin);
+        const avg = (pref[n] - pref[lo]) / (n - lo);
+        trendPts.push({ x: mapX(errors[n - 1].time), y: mapY(avg) });
+      }
+
+      if (trendPts.length >= 2) {
+        // Soft dark halo so trend line stays super crisp over dense dots
+        ctx.beginPath();
+        ctx.moveTo(trendPts[0].x, trendPts[0].y);
+        for (let i = 1; i < trendPts.length; i++) ctx.lineTo(trendPts[i].x, trendPts[i].y);
+        ctx.strokeStyle = 'rgba(28, 23, 25, 0.85)';
+        ctx.lineWidth = 4.5;
+        ctx.lineJoin = 'round';
+        ctx.stroke();
+
+        // Crisp osu! pink moving average curve
+        ctx.beginPath();
+        ctx.moveTo(trendPts[0].x, trendPts[0].y);
+        for (let i = 1; i < trendPts.length; i++) ctx.lineTo(trendPts[i].x, trendPts[i].y);
+        ctx.strokeStyle = '#ff66ab';
+        ctx.lineWidth = 2.2;
+        ctx.lineJoin = 'round';
+        ctx.stroke();
+      }
+    }
+
+    // Current playback position indicator
+    if (playbackTimeMs >= firstMs && playbackTimeMs <= analysis.lastMs) {
+      const curX = mapX(playbackTimeMs);
+      ctx.save();
+      ctx.setLineDash([4, 3]);
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.55)';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.moveTo(curX, pad.top);
+      ctx.lineTo(curX, pad.top + plotH);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    ctx.restore();
   }
 
   function renderReplayPerKey() {
@@ -4599,6 +5158,10 @@
     el.osuFileStatus.textContent =
       'Upload .osu atau .osz (otomatis ekstrak diff, lagu audio & background)';
     el.diffRow.classList.add('hidden');
+    if (el.missJumpPanel) el.missJumpPanel.classList.add('hidden');
+    if (el.scatterPanel) el.scatterPanel.classList.add('hidden');
+    if (el.scrubberMarks) el.scrubberMarks.innerHTML = '';
+    if (el.focusScrubberMarks) el.focusScrubberMarks.innerHTML = '';
     el.patternPanel.classList.add('hidden');
     el.odSimPanel.classList.add('hidden');
     clearError();
@@ -4917,6 +5480,94 @@
       drawReplayCanvas();
     };
 
+    const handleAudioOffsetChange = (val) => {
+      prefs.audioOffset = clampNum(val, -150, 150, 0);
+      syncPlayfieldSlidersUi();
+      saveReplayPrefs();
+      // Apply offset in real-time without restarting playback
+      if (replayAudio) {
+        const sec = getAudioTargetSec(playbackTimeMs);
+        if (!Number.isFinite(replayAudio.duration) || sec < replayAudio.duration) {
+          try {
+            replayAudio.currentTime = sec;
+          } catch {
+            // Ignore before metadata loaded
+          }
+        }
+      }
+    };
+
+    if (el.audioOffsetSlider) {
+      el.audioOffsetSlider.addEventListener('input', () => handleAudioOffsetChange(el.audioOffsetSlider.value));
+      el.audioOffsetSlider.addEventListener('change', () => el.audioOffsetSlider.blur());
+    }
+    if (el.audioOffsetResetBtn) {
+      el.audioOffsetResetBtn.addEventListener('click', () => {
+        el.audioOffsetResetBtn.blur();
+        handleAudioOffsetChange(0);
+      });
+    }
+    if (el.focusAudioOffsetSlider) {
+      el.focusAudioOffsetSlider.addEventListener('input', () => handleAudioOffsetChange(el.focusAudioOffsetSlider.value));
+      el.focusAudioOffsetSlider.addEventListener('change', () => el.focusAudioOffsetSlider.blur());
+    }
+    if (el.focusAudioOffsetResetBtn) {
+      el.focusAudioOffsetResetBtn.addEventListener('click', () => {
+        el.focusAudioOffsetResetBtn.blur();
+        handleAudioOffsetChange(0);
+      });
+    }
+
+    // Miss & Dropped LN Jump-List Interactions
+    if (el.missJumpFilterGroup) {
+      el.missJumpFilterGroup.addEventListener('click', (e) => {
+        const btn = e.target.closest('.seg-btn');
+        if (!btn) return;
+        btn.blur();
+        const nextFilter = btn.dataset.jfilter || 'all';
+        if (nextFilter === jumpListFilter) return;
+        jumpListFilter = nextFilter;
+        jumpListVisibleCount = JUMP_LIST_PAGE_SIZE;
+        renderMissJumpList();
+      });
+    }
+
+    if (el.missJumpList) {
+      el.missJumpList.addEventListener('click', (e) => {
+        const btn = e.target.closest('.jumplist-item');
+        if (!btn || !analysis) return;
+        btn.blur();
+        const evTime = Number(btn.dataset.jumpTime);
+        if (!Number.isFinite(evTime)) return;
+        const targetMs = Math.max(minTimeMs, evTime - 2000);
+        seekTo(targetMs);
+        if (!isPlaying) startPlayback();
+        if (!isFocusMode && el.canvasBox) {
+          el.canvasBox.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
+      });
+    }
+
+    if (el.missJumpLoadMoreBtn) {
+      el.missJumpLoadMoreBtn.addEventListener('click', () => {
+        el.missJumpLoadMoreBtn.blur();
+        jumpListVisibleCount += JUMP_LIST_PAGE_SIZE;
+        renderMissJumpList();
+      });
+    }
+
+    // Hit Error Scatter Plot Click-to-Seek
+    if (el.scatterCanvas) {
+      el.scatterCanvas.addEventListener('click', (e) => {
+        if (!analysis || !scatterPlotGeom) return;
+        const rect = el.scatterCanvas.getBoundingClientRect();
+        const clickX = e.clientX - rect.left;
+        const frac = Math.max(0, Math.min(1, (clickX - scatterPlotGeom.padLeft) / scatterPlotGeom.plotW));
+        const targetMs = scatterPlotGeom.firstMs + frac * scatterPlotGeom.spanMs;
+        seekTo(targetMs);
+      });
+    }
+
     el.scrollSpeedSlider.addEventListener('input', () => handleScrollSpeedChange(el.scrollSpeedSlider.value));
     el.scrollSpeedSlider.addEventListener('change', () => el.scrollSpeedSlider.blur());
 
@@ -5140,6 +5791,8 @@
         drawReplayCanvas();
         if (isFocusMode) {
           drawFocusHitErrorBar(playbackTimeMs);
+        } else if (analysis.hasOsu) {
+          drawHitErrorScatterPlot();
         }
       }
     });
@@ -5163,7 +5816,10 @@
         exitFocusMode();
         pausePlayback();
       } else if (analysis) {
-        requestAnimationFrame(() => drawReplayCanvas());
+        requestAnimationFrame(() => {
+          drawReplayCanvas();
+          if (analysis.hasOsu) drawHitErrorScatterPlot();
+        });
       }
     },
     onCenterAssignChanged() {
@@ -5174,6 +5830,11 @@
     onChartExpanded() {
       if (kpsChartInstance) {
         kpsChartInstance.resize();
+      }
+    },
+    onScatterExpanded() {
+      if (analysis && analysis.hasOsu) {
+        drawHitErrorScatterPlot();
       }
     },
   };

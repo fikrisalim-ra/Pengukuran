@@ -3403,13 +3403,15 @@
         collapsedMap[id] = nextCollapsed;
         saveCollapsedMap(collapsedMap);
 
-        // Refresh Chart.js dimensions cleanly when a chart card is expanded
+        // Refresh Chart.js / Canvas dimensions cleanly when a chart card is expanded
         if (!nextCollapsed) {
           setTimeout(() => {
             if (id === 'live-chart' && chartInstance) {
               chartInstance.resize();
             } else if (id === 'replay-chart' && window.PengukuranReplay && window.PengukuranReplay.onChartExpanded) {
               window.PengukuranReplay.onChartExpanded();
+            } else if (id === 'replay-scatter' && window.PengukuranReplay && window.PengukuranReplay.onScatterExpanded) {
+              window.PengukuranReplay.onScatterExpanded();
             }
           }, 230);
         }
@@ -3431,6 +3433,97 @@
   }
 
   /* ========================================================================
+     Global Fixed-Portal Tooltip (Prevents Clipping inside overflow:hidden Cards)
+     ======================================================================== */
+  function setupGlobalTooltips() {
+    const tipBox = document.createElement('div');
+    tipBox.id = 'globalTooltip';
+    tipBox.className = 'global-tooltip';
+    tipBox.setAttribute('role', 'tooltip');
+    document.body.appendChild(tipBox);
+
+    let activeTrigger = null;
+
+    const ensureHost = () => {
+      const targetHost = document.fullscreenElement || document.body;
+      if (tipBox.parentElement !== targetHost) {
+        targetHost.appendChild(tipBox);
+      }
+    };
+
+    const positionTooltip = (trigger) => {
+      const rect = trigger.getBoundingClientRect();
+      const pad = 12;
+      const gap = 8;
+
+      tipBox.style.left = '0px';
+      tipBox.style.top = '0px';
+      const boxRect = tipBox.getBoundingClientRect();
+      const vw = window.innerWidth;
+      const vh = window.innerHeight;
+
+      let left = rect.left + rect.width / 2 - boxRect.width / 2;
+      left = Math.max(pad, Math.min(vw - boxRect.width - pad, left));
+
+      // Prefer above icon; automatically flip below if clipped by top edge
+      let top = rect.top - boxRect.height - gap;
+      if (top < pad) {
+        top = Math.min(vh - boxRect.height - pad, rect.bottom + gap);
+      }
+
+      tipBox.style.left = `${Math.round(left)}px`;
+      tipBox.style.top = `${Math.round(top)}px`;
+    };
+
+    const showTip = (trigger) => {
+      const text = trigger.getAttribute('data-tip');
+      if (!text) return;
+      activeTrigger = trigger;
+      ensureHost();
+      tipBox.textContent = text;
+      tipBox.classList.add('visible');
+      positionTooltip(trigger);
+    };
+
+    const hideTip = () => {
+      activeTrigger = null;
+      tipBox.classList.remove('visible');
+    };
+
+    document.addEventListener('mouseover', (e) => {
+      const trigger = e.target.closest('.info-tip[data-tip]');
+      if (trigger) {
+        showTip(trigger);
+      } else if (activeTrigger && !e.target.closest('.info-tip[data-tip]')) {
+        hideTip();
+      }
+    });
+
+    document.addEventListener('mouseout', (e) => {
+      if (!activeTrigger) return;
+      const related = e.relatedTarget;
+      if (!related || !activeTrigger.contains(related)) {
+        hideTip();
+      }
+    });
+
+    document.addEventListener('focusin', (e) => {
+      const trigger = e.target.closest('.info-tip[data-tip]');
+      if (trigger) showTip(trigger);
+    });
+
+    document.addEventListener('focusout', (e) => {
+      if (activeTrigger && e.target === activeTrigger) hideTip();
+    });
+
+    window.addEventListener('scroll', hideTip, true);
+    window.addEventListener('resize', () => {
+      if (activeTrigger) positionTooltip(activeTrigger);
+    });
+    document.addEventListener('fullscreenchange', hideTip);
+  }
+
+  /* ========================================================================
      Init
      ======================================================================== */
   function init() {
@@ -3439,6 +3532,7 @@
         getCenterAssign: () => config.centerAssign,
       });
     }
+    setupGlobalTooltips();
     setupCollapsibleCards();
     applySoundSetting(config.soundEnabled);
     setupStageResizeHandle();

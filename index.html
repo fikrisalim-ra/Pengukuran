@@ -721,6 +721,28 @@
                   />
                   <span id="replayBgDimVal" class="mono">80%</span>
                 </label>
+
+                <div class="trail-speed-control audio-offset-control">
+                  <span class="speed-label-with-tip">
+                    Offset
+                    <span
+                      class="info-tip"
+                      tabindex="0"
+                      data-tip="Kompensasi latency audio browser atau headset wireless (-150ms s/d +150ms). Nilai positif (+) memajukan audio untuk headset Bluetooth yang agak telat."
+                    >ⓘ</span>
+                  </span>
+                  <input
+                    id="replayAudioOffsetSlider"
+                    type="range"
+                    min="-150"
+                    max="150"
+                    step="5"
+                    value="0"
+                    aria-label="Audio offset (-150ms sampai +150ms)"
+                  />
+                  <span id="replayAudioOffsetVal" class="mono audio-offset-val">0ms</span>
+                  <button id="replayAudioOffsetResetBtn" class="ghost-btn ghost-btn-xs mono offset-reset-btn" type="button" title="Reset Audio Offset ke 0ms">0ms</button>
+                </div>
               </div>
             </div>
 
@@ -789,15 +811,18 @@
 
               <div class="playback-scrubber">
                 <span id="replayTimeCurrent" class="mono time-code">0:00.0</span>
-                <input
-                  id="replayScrubber"
-                  type="range"
-                  min="0"
-                  max="1000"
-                  step="10"
-                  value="0"
-                  aria-label="Timeline scrubber replay"
-                />
+                <div class="scrubber-track-wrap">
+                  <div id="replayScrubberMarks" class="scrubber-miss-marks" aria-hidden="true"></div>
+                  <input
+                    id="replayScrubber"
+                    type="range"
+                    min="0"
+                    max="1000"
+                    step="10"
+                    value="0"
+                    aria-label="Timeline scrubber replay"
+                  />
+                </div>
                 <span id="replayTimeTotal" class="mono time-code">0:00.0</span>
               </div>
 
@@ -945,6 +970,49 @@
             </div>
           </section>
 
+          <!-- Collapsible 1.5: Miss & Dropped LN Jump-List (NoFail-safe Auto-Grouping) -->
+          <section id="missJumpListPanel" class="panel collapsible-card hidden" data-collapse-id="replay-jumplist" aria-label="Daftar lompat Miss dan Dropped LN">
+            <div class="collapsible-head" role="button" tabindex="0" aria-expanded="true">
+              <div class="collapsible-head-main">
+                <h2>
+                  Miss &amp; Dropped LN Jump-List
+                  <span class="info-tip" tabindex="0" data-tip="Miss/Drop beruntun dalam ≤1.5 detik otomatis digabung jadi 1 cluster burst agar replay NoFail tetap ringan. Klik item untuk langsung melompat 2 detik sebelum kejadian.">ⓘ</span>
+                </h2>
+                <p id="missJumpSubtitle" class="section-sub">Klik item untuk langsung melompat 2 detik sebelum momen Miss / Dropped LN</p>
+              </div>
+              <div class="collapsible-head-right">
+                <span id="missJumpSummaryBadge" class="meta-text mono">0 events</span>
+                <span class="collapse-chevron" aria-hidden="true">▾</span>
+              </div>
+            </div>
+
+            <div class="collapsible-body">
+              <div class="collapsible-inner">
+                <div class="jumplist-toolbar">
+                  <div id="missJumpFilterGroup" class="segmented" role="radiogroup" aria-label="Filter jenis kesalahan">
+                    <button type="button" class="seg-btn active" data-jfilter="all">Semua <span id="jfCountAll" class="mono">(0)</span></button>
+                    <button type="button" class="seg-btn" data-jfilter="miss">Miss <span id="jfCountMiss" class="mono">(0)</span></button>
+                    <button type="button" class="seg-btn" data-jfilter="dropped">Dropped LN <span id="jfCountDrop" class="mono">(0)</span></button>
+                  </div>
+                  <span id="missJumpClusterHint" class="hint-inline mono">Auto-group burst ≤ 1.5s</span>
+                </div>
+
+                <div id="missJumpFcBanner" class="jumplist-fc-banner hidden">
+                  <span class="fc-check" aria-hidden="true">✓</span>
+                  <span>Full Combo / Tidak ada Miss terdeteksi</span>
+                </div>
+
+                <div id="missJumpScrollBox" class="jumplist-scroll-box">
+                  <div id="missJumpList" class="jumplist-items">
+                    <!-- Populated dynamically -->
+                  </div>
+                </div>
+
+                <button id="missJumpLoadMoreBtn" class="ghost-btn jumplist-more-btn hidden" type="button">Muat lebih banyak</button>
+              </div>
+            </div>
+          </section>
+
           <!-- Collapsible 2: Map Pattern & Density (Shown when .osu/.osz loaded) -->
           <section id="patternDensityPanel" class="panel collapsible-card hidden" data-collapse-id="replay-pattern" aria-label="Analisis pola dan kepadatan beatmap">
             <div class="collapsible-head" role="button" tabindex="0" aria-expanded="true">
@@ -1011,6 +1079,7 @@
               <div class="collapsible-head-main">
                 <h2>
                   Judgement / OD Simulator
+                  <span class="est-pill est-pill-head mono">~ ESTIMASI</span>
                   <span class="info-tip" tabindex="0" data-tip="Hasil re-judge bersifat estimasi (±0.1%–0.3%) karena file .osr hanya menyimpan timestamp input per frame, bukan polling rate mentah saat bermain.">ⓘ</span>
                 </h2>
                 <p id="odSimWindowDesc" class="section-sub mono">OD 8.0 · MAX ±16ms · 300 ±40.5ms · LN ScoreV1 Combined</p>
@@ -1023,6 +1092,14 @@
 
             <div class="collapsible-body">
               <div class="collapsible-inner">
+                <div class="od-est-notice" role="note">
+                  <span class="od-est-icon" aria-hidden="true">⚠</span>
+                  <div class="od-est-copy">
+                    <strong>Mode Estimasi (±0.1%–0.3%):</strong>
+                    <span>Re-judge dihitung ulang dari frame input <code>.osr</code> (bukan polling rate mentah saat bermain), sehingga akurasi simulasi dipakai sebagai perkiraan perbandingan antar OD / Etterna Judge.</span>
+                  </div>
+                </div>
+
                 <div class="od-sim-controls">
                   <div class="od-slider-wrap">
                     <label class="control-label" for="odSimSlider">Simulate OD</label>
@@ -1061,12 +1138,16 @@
                 </div>
 
                 <div class="od-sim-results">
+                  <div class="od-sim-results-head">
+                    <span id="odSimCompareMeta" class="od-compare-meta mono">OD Asli Map: 8.0 → Simulasi: OD 8.0</span>
+                    <span class="est-pill mono" title="Hasil simulasi merupakan estimasi karena file .osr hanya menyimpan input per frame">~ Hasil Estimasi</span>
+                  </div>
+
                   <div class="od-sim-summary">
                     <div id="simGradeBadge" class="grade-badge grade-badge-sm mono" data-grade="S">S</div>
                     <div class="od-sim-metric">
                       <span class="hud-label sim-acc-label">
                         <span>Sim. Accuracy</span>
-                        <span class="est-pill" title="Hasil simulasi merupakan estimasi karena file .osr hanya menyimpan input per frame">~ Estimasi</span>
                       </span>
                       <div class="od-acc-row">
                         <strong id="simAccuracyVal" class="mono">0.00%</strong>
@@ -1244,6 +1325,39 @@
             </div>
           </section>
 
+          <!-- Collapsible 4.5: Hit Error Scatter Plot (Stamina & Consistency Drift) -->
+          <section id="hitErrorScatterPanel" class="panel collapsible-card hidden" data-collapse-id="replay-scatter" aria-label="Grafik Hit Error Scatter Plot">
+            <div class="collapsible-head" role="button" tabindex="0" aria-expanded="true">
+              <div class="collapsible-head-main">
+                <h2>
+                  Hit Error Scatter Plot
+                  <span class="info-tip" tabindex="0" data-tip="Sebaran ketukan Early (-) hingga Late (+) sepanjang lagu berwarna sesuai judgment. Garis tren pink menunjukkan pergeseran akurasi akibat stamina atau mindblock. Klik grafik untuk melompat ke detik tersebut.">ⓘ</span>
+                </h2>
+                <p class="section-sub">Sebaran akurasi ketukan (-100ms Early s/d +100ms Late) &amp; garis tren moving average — klik titik mana saja untuk seek</p>
+              </div>
+              <div class="collapsible-head-right">
+                <span id="scatterStatsBadge" class="meta-text mono">Avg 0.0ms · UR —</span>
+                <span class="collapse-chevron" aria-hidden="true">▾</span>
+              </div>
+            </div>
+
+            <div class="collapsible-body">
+              <div class="collapsible-inner">
+                <div class="scatter-legend">
+                  <span class="legend-item"><i class="dot dot-jmax"></i>MAX</span>
+                  <span class="legend-item"><i class="dot dot-j300"></i>300</span>
+                  <span class="legend-item"><i class="dot dot-j200"></i>200</span>
+                  <span class="legend-item"><i class="dot dot-j100"></i>100</span>
+                  <span class="legend-item"><i class="dot dot-j50"></i>50</span>
+                  <span class="legend-item"><i class="scatter-trend-swatch"></i>Moving Avg Trend</span>
+                </div>
+                <div class="scatter-canvas-box">
+                  <canvas id="hitErrorScatterCanvas" aria-label="Grafik sebaran Hit Error sepanjang lagu"></canvas>
+                </div>
+              </div>
+            </div>
+          </section>
+
           <!-- Collapsible 5: Grafik KPS Sepanjang Map (Click to Seek) -->
           <section class="panel chart-panel collapsible-card" data-collapse-id="replay-chart">
             <div class="collapsible-head" role="button" tabindex="0" aria-expanded="true">
@@ -1326,8 +1440,9 @@
       <p>
         <a href="https://fikrisalim-ra.github.io/PE-LAB/" target="_blank" rel="noopener noreferrer">PE-LAB</a> · Pengukuran | Inspired by
         <a href="https://ckrisirkc.github.io/osuStreamSpeed.js/newindex.html" target="_blank" rel="noopener noreferrer">osuStreamSpeed.js</a>
-        (<a href="https://github.com/Ckrisirkc/osuStreamSpeed.js" target="_blank" rel="noopener noreferrer">GitHub</a>, original by arctic, rewritten by Ckris) &amp;
-        <a href="https://www.replayviewer.com/" target="_blank" rel="noopener noreferrer">ReplayViewer</a>
+        (<a href="https://github.com/Ckrisirkc/osuStreamSpeed.js" target="_blank" rel="noopener noreferrer">GitHub</a>, original by arctic, rewritten by Ckris),
+        <a href="https://www.replayviewer.com/" target="_blank" rel="noopener noreferrer">ReplayViewer</a> &amp;
+        <a href="https://mania-tracker.com/" target="_blank" rel="noopener noreferrer">Mania Tracker</a>
       </p>
       <p class="footer-disclaimer">
         Proyek independen untuk komunitas rhythm game — tidak berafiliasi dengan osu!, ppy Pty Ltd, maupun peppy.
@@ -1467,15 +1582,18 @@
       <footer id="focusControlBar" class="focus-control-bar">
         <div class="focus-scrubber-row">
           <span id="focusTimeCurrent" class="mono time-code">0:00.0</span>
-          <input
-            id="focusScrubber"
-            type="range"
-            min="0"
-            max="1000"
-            step="10"
-            value="0"
-            aria-label="Timeline scrubber lebar Focus Mode"
-          />
+          <div class="scrubber-track-wrap">
+            <div id="focusScrubberMarks" class="scrubber-miss-marks" aria-hidden="true"></div>
+            <input
+              id="focusScrubber"
+              type="range"
+              min="0"
+              max="1000"
+              step="10"
+              value="0"
+              aria-label="Timeline scrubber lebar Focus Mode"
+            />
+          </div>
           <span id="focusTimeTotal" class="mono time-code">0:00.0</span>
         </div>
 
@@ -1600,6 +1718,24 @@
                   </div>
                   <input id="focusBgDimSlider" type="range" min="0" max="100" step="5" value="80" aria-label="Tingkat gelap background Focus Mode" />
                 </label>
+
+                <div class="fsp-row">
+                  <div class="fsp-row-top">
+                    <span class="speed-label-with-tip">
+                      Audio Offset
+                      <span
+                        class="info-tip"
+                        tabindex="0"
+                        data-tip="Kompensasi latency audio browser atau headset wireless (-150ms s/d +150ms). Nilai positif (+) memajukan audio."
+                      >ⓘ</span>
+                    </span>
+                    <div class="fsp-offset-right">
+                      <strong id="focusAudioOffsetVal" class="mono">0ms</strong>
+                      <button id="focusAudioOffsetResetBtn" class="ghost-btn ghost-btn-xs mono offset-reset-btn" type="button" title="Reset Audio Offset ke 0ms">0ms</button>
+                    </div>
+                  </div>
+                  <input id="focusAudioOffsetSlider" type="range" min="-150" max="150" step="5" value="0" aria-label="Audio offset Focus Mode (-150ms sampai +150ms)" />
+                </div>
               </div>
             </div>
 
