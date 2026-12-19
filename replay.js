@@ -10,6 +10,7 @@
   const MIN_LN_VISUAL_PX = 20;
   const MIN_CANVAS_HEIGHT = 260;
   const MAX_CANVAS_HEIGHT = 750;
+  const FOCUS_COL_BASE_HEIGHT = 520; // Reference height (px) for Focus Mode proportional Col Width scaling
   const OSU_SCROLL_BASE_MS = 13720; // Official osu!mania travel time formula: 13720 / speed (ms)
   const DEFAULT_OSU_SCROLL_SPEED = 28; // Speed 28 ≈ 490ms
   const JUMP_BURST_WINDOW_MS = 1500; // Auto-group misses/drops within 1.5s into 1 burst cluster
@@ -3611,14 +3612,22 @@
       prefs.skin === 'custom' && activeOskSkin && activeOskSkin.keyCount === keyCount
     );
 
-    // Centered playfield columns driven by Column Width preference (35px–110px)
-    const laneGap = 6;
-    const maxFitLaneW = Math.floor((width - 28 - laneGap * (keyCount - 1)) / keyCount);
-    const laneW = Math.max(24, Math.min(prefs.columnWidth, maxFitLaneW));
+    // Centered playfield columns: auto-scale proportionally to canvas height in Focus Mode
+    // while clamping safely within 92% of the center playfield width so HUD panels never overlap
+    const colScaleFactor = isFocusMode ? Math.max(0.85, Math.min(2.2, height / FOCUS_COL_BASE_HEIGHT)) : 1;
+    const effectiveColWidth = prefs.columnWidth * colScaleFactor;
+    const laneGap = isFocusMode ? Math.max(4, Math.round(6 * Math.min(colScaleFactor, 1.35))) : 6;
+    const maxPlayfieldW = isFocusMode ? Math.floor(width * 0.92) : Math.max(120, width - 28);
+    const maxFitLaneW = Math.floor((maxPlayfieldW - laneGap * (keyCount - 1)) / keyCount);
+    const laneW = Math.max(24, Math.min(Math.round(effectiveColWidth), maxFitLaneW));
     const totalW = laneW * keyCount + laneGap * (keyCount - 1);
     const startX = Math.floor((width - totalW) / 2);
-    // Perfect 1:1 circle radius scaled proportionally to Column Width
+    // Perfect 1:1 circle radius & proportional bar thickness scaled to effective laneW
     const circleRadius = Math.max(8, Math.min(laneW * 0.42, laneW / 2 - 2));
+    const barHeightScale = isFocusMode ? Math.max(1, Math.min(1.85, laneW / 68)) : 1;
+    const barHeadH = Math.round(11 * barHeightScale);
+    const barRecH = Math.round(13 * barHeightScale);
+    const barTailH = Math.round(6 * barHeightScale);
 
     // Vertical Judgment Line driven by Hit Position preference (5%–45%, auto-adapts to Upscroll)
     const hitPosRatio = Math.max(0.05, Math.min(0.45, prefs.hitPos / 100));
@@ -3744,7 +3753,7 @@
         ctx.stroke();
       } else {
         const recW = laneW * 0.85;
-        drawRoundedRect(ctx, cx - recW / 2, judgmentY - 6.5, recW, 13, 3);
+        drawRoundedRect(ctx, cx - recW / 2, judgmentY - barRecH / 2, recW, barRecH, Math.max(3, barRecH * 0.25));
         ctx.fillStyle = active ? hexToRgba(colColor, 0.78) : hexToRgba(colColor, 0.12);
         ctx.fill();
         ctx.strokeStyle = active ? '#ffffff' : hexToRgba(colColor, 0.6);
@@ -3793,11 +3802,11 @@
           ctx.lineTo(bodyX + bodyW - 1, yHead);
           ctx.stroke();
 
-          drawRoundedRect(ctx, bodyX, yTail - 3, bodyW, 6, 2.5);
+          drawRoundedRect(ctx, bodyX, yTail - barTailH / 2, bodyW, barTailH, 2.5);
           ctx.fillStyle = bodyEdge;
           ctx.fill();
         }
-        drawRoundedRect(ctx, nx, yHead - 5.5, nw, 11, 3);
+        drawRoundedRect(ctx, nx, yHead - barHeadH / 2, nw, barHeadH, Math.max(3, barHeadH * 0.27));
         ctx.fillStyle = headFill;
         ctx.fill();
         ctx.strokeStyle = headStroke;
