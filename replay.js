@@ -137,6 +137,7 @@
   let parsedOsu = null;
   let oszContext = null; // { zip, fileName, difficulties: [{ path, md5, osuData }] }
   let selectedDiffIndex = -1;
+  let matchedDiffIndex = -1; // True MD5-matched difficulty index inside .osz
   let diffMatchType = ''; // 'md5' | 'keys' | 'manual' | ''
 
   let activeKeyCount = 4;
@@ -223,6 +224,9 @@
     diffRow: document.getElementById('replayDiffRow'),
     diffMatchBadge: document.getElementById('replayDiffMatchBadge'),
     diffSelect: document.getElementById('replayDiffSelect'),
+    diffMismatchBanner: document.getElementById('replayDiffMismatchBanner'),
+    diffMismatchText: document.getElementById('replayDiffMismatchText'),
+    restoreDiffBtn: document.getElementById('replayRestoreDiffBtn'),
 
     bmInfoOd: document.getElementById('bmInfoOd'),
     bmInfoHp: document.getElementById('bmInfoHp'),
@@ -1842,6 +1846,7 @@
   }
 
   function pickBestOszDifficultyIndex() {
+    matchedDiffIndex = -1;
     if (!oszContext || !oszContext.difficulties.length) {
       return { index: -1, matchType: '' };
     }
@@ -1851,7 +1856,10 @@
       // Priority 1: Exact beatmap MD5 hash match
       if (parsedOsr.beatmapMd5) {
         const md5Idx = diffs.findIndex((d) => d.md5 === parsedOsr.beatmapMd5);
-        if (md5Idx !== -1) return { index: md5Idx, matchType: 'md5' };
+        if (md5Idx !== -1) {
+          matchedDiffIndex = md5Idx;
+          return { index: md5Idx, matchType: 'md5' };
+        }
       }
 
       // Priority 2: Difficulty name hint inside .osr filename + keyCount
@@ -1875,7 +1883,7 @@
   async function activateOszDifficulty(index, matchType = 'manual', resetPos = false) {
     if (!oszContext || index < 0 || index >= oszContext.difficulties.length) return;
     selectedDiffIndex = index;
-    diffMatchType = matchType;
+    diffMatchType = matchedDiffIndex !== -1 && index === matchedDiffIndex ? 'md5' : matchType;
     parsedOsu = oszContext.difficulties[index].osuData;
 
     renderDifficultySelector();
@@ -1889,17 +1897,56 @@
   function renderDifficultySelector() {
     if (!oszContext || !oszContext.difficulties.length) {
       el.diffRow.classList.add('hidden');
+      el.diffRow.classList.remove('is-mismatch');
+      if (el.diffMismatchBanner) el.diffMismatchBanner.classList.add('hidden');
       return;
     }
 
     el.diffRow.classList.remove('hidden');
-    el.diffSelect.innerHTML = oszContext.difficulties
-      .map((d, idx) => {
-        const label = `[${d.osuData.keyCount}K] ${d.osuData.version || d.path} (${d.osuData.rawHitObjects.length} notes)`;
+
+    // Place the MD5-matched difficulty at the very top with an explicit "★ [Match]" prefix
+    const orderedIndices = oszContext.difficulties.map((_, idx) => idx);
+    if (matchedDiffIndex >= 0 && matchedDiffIndex < orderedIndices.length) {
+      const pos = orderedIndices.indexOf(matchedDiffIndex);
+      if (pos > 0) {
+        orderedIndices.splice(pos, 1);
+        orderedIndices.unshift(matchedDiffIndex);
+      }
+    }
+
+    el.diffSelect.innerHTML = orderedIndices
+      .map((idx) => {
+        const d = oszContext.difficulties[idx];
+        const prefix = idx === matchedDiffIndex ? '★ [Match] ' : '';
+        const label = `${prefix}[${d.osuData.keyCount}K] ${d.osuData.version || d.path} (${d.osuData.rawHitObjects.length} notes)`;
         const sel = idx === selectedDiffIndex ? ' selected' : '';
         return `<option value="${idx}"${sel}>${escapeHtml(label)}</option>`;
       })
       .join('');
+
+    const isMismatch =
+      Boolean(parsedOsr) && matchedDiffIndex !== -1 && selectedDiffIndex !== matchedDiffIndex;
+    el.diffRow.classList.toggle('is-mismatch', isMismatch);
+
+    if (isMismatch) {
+      const trueDiff = oszContext.difficulties[matchedDiffIndex];
+      const trueName = trueDiff ? trueDiff.osuData.version || trueDiff.path : 'Diff Asli';
+      el.diffMatchBadge.textContent = '⚠ Diff Beda';
+      el.diffMatchBadge.classList.remove('hidden', 'tag-match');
+      el.diffMatchBadge.classList.add('tag-mismatch');
+
+      if (el.diffMismatchBanner && el.diffMismatchText) {
+        el.diffMismatchText.innerHTML = `<strong>Mode Eksperimen:</strong> Difficulty ini tidak cocok dengan replay <code>.osr</code> (asli: <strong>[${escapeHtml(
+          trueName
+        )}]</strong>). Hasil re-judge, miss, dan akurasi simulasi tidak mencerminkan skor asli.`;
+        el.diffMismatchBanner.classList.remove('hidden');
+      }
+      return;
+    }
+
+    if (el.diffMismatchBanner) el.diffMismatchBanner.classList.add('hidden');
+    el.diffMatchBadge.classList.remove('tag-mismatch');
+    el.diffMatchBadge.classList.add('tag-match');
 
     if (diffMatchType === 'md5') {
       el.diffMatchBadge.textContent = 'MD5 Match';
@@ -2939,11 +2986,19 @@
 
   function syncFocusBgAndDim() {
     if (!el.focusOverlay || !el.focusBgLayer || !el.focusBgDim) return;
+    const dimPct = clampNum(prefs.bgDim, 0, 100, 80);
+    el.focusOverlay.dataset.pureBlack = dimPct >= 100 ? 'true' : 'false';
+    if (dimPct >= 100) {
+      // Pure 100% pitch black BG Dim — matches in-game osu! 100% dim
+      el.focusOverlay.dataset.hasBg = 'false';
+      el.focusBgDim.style.background = '#000000';
+      return;
+    }
     if (bgImage && bgObjectUrl) {
       el.focusBgLayer.style.backgroundImage = `url("${bgObjectUrl}")`;
       el.focusOverlay.dataset.hasBg = 'true';
-      const dimAlpha = Math.max(0.15, Math.min(0.96, prefs.bgDim / 100));
-      el.focusBgDim.style.background = `rgba(28, 23, 25, ${dimAlpha.toFixed(2)})`;
+      const dimAlpha = dimPct / 100;
+      el.focusBgDim.style.background = `rgba(0, 0, 0, ${dimAlpha.toFixed(2)})`;
     } else {
       el.focusOverlay.dataset.hasBg = 'false';
       el.focusBgLayer.style.backgroundImage = '';
@@ -3483,6 +3538,14 @@
   function drawBackgroundCover(ctx, width, height) {
     if (!bgImage || !bgImage.complete || !bgImage.naturalWidth) return false;
 
+    const dimAlpha = Math.max(0, Math.min(1, prefs.bgDim / 100));
+    if (dimAlpha >= 1) {
+      // Pure 100% pitch black BG Dim — exact in-game osu! feel
+      ctx.fillStyle = '#000000';
+      ctx.fillRect(0, 0, width, height);
+      return true;
+    }
+
     const imgRatio = bgImage.naturalWidth / bgImage.naturalHeight;
     const canvasRatio = width / height;
     let drawW;
@@ -3504,10 +3567,9 @@
 
     ctx.drawImage(bgImage, drawX, drawY, drawW, drawH);
 
-    // Apply BG Dim overlay (0% to 100%)
-    const dimAlpha = Math.max(0, Math.min(1, prefs.bgDim / 100));
+    // Apply pure black BG Dim overlay (0% to 99%)
     if (dimAlpha > 0) {
-      ctx.fillStyle = `rgba(28, 23, 25, ${dimAlpha.toFixed(2)})`;
+      ctx.fillStyle = `rgba(0, 0, 0, ${dimAlpha.toFixed(2)})`;
       ctx.fillRect(0, 0, width, height);
     }
 
@@ -3597,7 +3659,12 @@
 
     // Playfield subtle backing when BG image is active or in Focus Mode so lanes stay crisp
     if (hasBg || isFocusMode) {
-      ctx.fillStyle = isFocusMode ? 'rgba(28, 23, 25, 0.56)' : 'rgba(28, 23, 25, 0.58)';
+      const pureBlack = prefs.bgDim >= 100;
+      ctx.fillStyle = pureBlack
+        ? 'rgba(0, 0, 0, 0.85)'
+        : isFocusMode
+          ? 'rgba(28, 23, 25, 0.56)'
+          : 'rgba(28, 23, 25, 0.58)';
       ctx.fillRect(startX - 8, 0, totalW + 16, height);
     }
 
@@ -5482,6 +5549,7 @@
       } catch (err) {
         oszContext = null;
         selectedDiffIndex = -1;
+        matchedDiffIndex = -1;
         diffMatchType = '';
         parsedOsu = null;
         revokeMediaAssets();
@@ -5499,6 +5567,7 @@
     try {
       oszContext = null;
       selectedDiffIndex = -1;
+      matchedDiffIndex = -1;
       diffMatchType = '';
       revokeMediaAssets();
       parsedOsu = await parseSingleOsuFile(file);
@@ -5526,6 +5595,7 @@
     parsedOsu = null;
     oszContext = null;
     selectedDiffIndex = -1;
+    matchedDiffIndex = -1;
     diffMatchType = '';
     analysis = null;
     manualKeyOverride = null;
@@ -5538,6 +5608,8 @@
     el.osuFileStatus.textContent =
       'Upload .osu atau .osz (otomatis ekstrak diff, lagu audio & background)';
     el.diffRow.classList.add('hidden');
+    el.diffRow.classList.remove('is-mismatch');
+    if (el.diffMismatchBanner) el.diffMismatchBanner.classList.add('hidden');
     if (el.missJumpPanel) el.missJumpPanel.classList.add('hidden');
     if (el.scatterPanel) el.scatterPanel.classList.add('hidden');
     if (el.scrubberMarks) el.scrubberMarks.innerHTML = '';
@@ -5701,6 +5773,15 @@
         await activateOszDifficulty(idx, 'manual', false);
       }
     });
+
+    if (el.restoreDiffBtn) {
+      el.restoreDiffBtn.addEventListener('click', async () => {
+        el.restoreDiffBtn.blur();
+        if (matchedDiffIndex !== -1) {
+          await activateOszDifficulty(matchedDiffIndex, 'md5', false);
+        }
+      });
+    }
 
     el.scrollDirGroup.addEventListener('click', (e) => {
       const btn = e.target.closest('.seg-btn');

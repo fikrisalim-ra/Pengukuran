@@ -583,6 +583,15 @@
               </div>
             </div>
 
+            <!-- Warning Banner when experimenting with non-matching .osz Difficulty -->
+            <div id="replayDiffMismatchBanner" class="diff-mismatch-banner hidden" role="status">
+              <div class="diff-mismatch-copy">
+                <span class="diff-mismatch-icon" aria-hidden="true">⚠</span>
+                <span id="replayDiffMismatchText">Mode Eksperimen: Difficulty ini tidak cocok dengan replay .osr.</span>
+              </div>
+              <button id="replayRestoreDiffBtn" class="diff-restore-btn" type="button">Kembali ke Diff Asli</button>
+            </div>
+
             <!-- Viewer Controls Toolbar -->
             <div class="replay-viewer-toolbar">
               <div class="replay-tool-left">
@@ -1458,8 +1467,7 @@
             <strong>Pengukuran</strong>
             <span class="footer-pipe">|</span>
             Inspired by
-            <a href="https://ckrisirkc.github.io/osuStreamSpeed.js/newindex.html" target="_blank" rel="noopener noreferrer">osuStreamSpeed.js</a>
-            (<a href="https://github.com/Ckrisirkc/osuStreamSpeed.js" target="_blank" rel="noopener noreferrer">GitHub</a>),
+            <a href="https://ckrisirkc.github.io/osuStreamSpeed.js/newindex.html" target="_blank" rel="noopener noreferrer">osuStreamSpeed.js</a>,
             <a href="https://www.replayviewer.com/" target="_blank" rel="noopener noreferrer">ReplayViewer</a> &amp;
             <a href="https://mania-tracker.com/" target="_blank" rel="noopener noreferrer">Mania Tracker</a>
           </p>
@@ -1880,7 +1888,6 @@
             <li>
               <div class="credit-title-row">
                 <a href="https://ckrisirkc.github.io/osuStreamSpeed.js/newindex.html" target="_blank" rel="noopener noreferrer" class="credit-link">osuStreamSpeed.js</a>
-                <a href="https://github.com/Ckrisirkc/osuStreamSpeed.js" target="_blank" rel="noopener noreferrer" class="credit-tag mono">GitHub</a>
               </div>
               <p>Konsep benchmark KPS/BPM &amp; Unstable Rate (UR) — original by <em>arctic</em>, rewritten by <em>Ckris</em>.</p>
             </li>

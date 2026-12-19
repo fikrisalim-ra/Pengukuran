@@ -1571,6 +1571,11 @@ select {
 }
 .hero-tag.tag-source { background: var(--ok-soft); color: var(--ok-color); }
 .hero-tag.tag-match { background: var(--ok-soft); color: var(--ok-color); font-size: 0.65rem; }
+.hero-tag.tag-mismatch {
+  background: rgba(255, 170, 0, 0.22);
+  color: #f2c94c;
+  font-size: 0.65rem;
+}
 
 /* Official osu! Rounded-Hexagon Mod Badges (Local mod-icon.svg + mod-*.svg) */
 .mod-badges-wrap {
@@ -1726,6 +1731,64 @@ select {
 .beatmap-hero[data-has-bg="true"] .hero-select {
   background: rgba(42, 34, 38, 0.9);
   border-color: rgba(255, 255, 255, 0.14);
+}
+
+.hero-diff-box.is-mismatch .replay-diff-select {
+  border-color: #ffaa00 !important;
+  box-shadow: 0 0 0 1px rgba(255, 170, 0, 0.45);
+}
+
+.diff-mismatch-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 14px;
+  padding: 11px 14px;
+  border-radius: var(--radius-sm);
+  background: rgba(255, 170, 0, 0.12);
+  border: 1px solid rgba(255, 170, 0, 0.36);
+  border-left: 3px solid #ffaa00;
+  font-size: 0.8rem;
+  line-height: 1.48;
+  color: var(--text);
+}
+
+.diff-mismatch-copy {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  flex: 1 1 320px;
+}
+
+.diff-mismatch-icon {
+  color: #f2c94c;
+  font-size: 0.96rem;
+  line-height: 1.3;
+  flex-shrink: 0;
+}
+
+.diff-mismatch-copy strong {
+  color: #f2c94c;
+}
+
+.diff-restore-btn {
+  flex-shrink: 0;
+  padding: 6px 12px;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 170, 0, 0.55);
+  background: rgba(255, 170, 0, 0.22);
+  color: #ffd966;
+  font-size: 0.76rem;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 0.14s ease, color 0.14s ease;
+}
+
+.diff-restore-btn:hover {
+  background: #ffaa00;
+  color: #1c1719;
 }
 
 /* Replay Toolbar */
@@ -3003,6 +3066,11 @@ body.focus-mode-active {
 
 .focus-overlay[data-has-bg="true"] .focus-bg-layer {
   opacity: 1;
+}
+
+.focus-overlay[data-pure-black="true"],
+.focus-overlay[data-pure-black="true"] .focus-col-center {
+  background: #000000;
 }
 
 .focus-bg-dim {
